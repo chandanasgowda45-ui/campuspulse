@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Rooms | CampusPulse{% endblock %}
+{% block heading %}Room Management{% endblock %}
+{% block content %}
+<section class="table-panel panel">
+  <div class="table-toolbar">
+    <div><span class="eyebrow-label">Live inventory</span><h2 style="margin:3px 0 0;font-size:14px">Campus rooms</h2></div>
+    <div class="button-row">
+      <input id="roomSearch" type="search" placeholder="Search room or source" aria-label="Search rooms">
+      <select id="roomStatusFilter" aria-label="Filter by status"><option value="">All states</option><option value="OCCUPIED">Occupied</option><option value="VACANCY_PENDING">Pending</option><option value="WARNING">Warning</option><option value="AUTO_CUT">Auto cut</option><option value="CAMERA_UNAVAILABLE">Camera unavailable</option></select>
+    </div>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th><button class="sort-button" type="button" data-sort="room_code">Room</button></th><th>Name</th><th><button class="sort-button" type="button" data-sort="capacity">Capacity</button></th><th>Source</th><th><button class="sort-button" type="button" data-sort="state">State</button></th><th>Relay</th><th>Power</th>{% if current_user.role == 'admin' %}<th>Actions</th>{% endif %}</tr></thead>
+      <tbody id="roomsTableBody"><tr><td colspan="{% if current_user.role == 'admin' %}8{% else %}7{% endif %}" class="loading-skeleton">Loading room readings…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="mobile-cards" id="roomsMobileCards"><div class="loading-skeleton">Loading room readings…</div></div>
+</section>
+{% endblock %}
+{% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/rooms.js') }}"></script>{% endblock %}

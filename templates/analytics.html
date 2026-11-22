@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Analytics | CampusPulse{% endblock %}
+{% block heading %}Energy Analytics{% endblock %}
+{% block content %}
+<section class="analytics-layout">
+  <article class="panel" style="padding:16px">
+    <div class="panel-head">
+      <div><span class="eyebrow-label">Estimated consumption</span><h2>Room energy history</h2></div>
+      <div class="period-bar" aria-label="History range">
+        <button type="button" data-range="1d">1D</button><button type="button" data-range="7d" class="active">7D</button><button type="button" data-range="30d">30D</button>
+      </div>
+    </div>
+    <div class="button-row" style="margin-bottom:8px"><select id="analyticsRoom" aria-label="Analytics room">{% for i in range(1,12) %}<option value="R{{ '%02d'|format(i) }}">R{{ '%02d'|format(i) }}</option>{% endfor %}</select></div>
+    <div class="chart-wrap"><canvas id="energyChart" aria-label="Estimated room energy chart"></canvas></div>
+  </article>
+  <aside class="panel breakdown-list">
+    <div class="panel-head"><div><span class="eyebrow-label">Period summary</span><h2>Estimated output</h2></div></div>
+    <div class="period-bar" style="margin-bottom:8px"><button type="button" data-period="daily" class="active">Daily</button><button type="button" data-period="weekly">Weekly</button><button type="button" data-period="monthly">Monthly</button></div>
+    <div id="periodBreakdown"><div class="loading-skeleton">Loading summary…</div></div>
+  </aside>
+</section>
+<section class="panel" style="margin-top:12px;padding:16px">
+  <div class="panel-head"><div><span class="eyebrow-label">Appliance estimates</span><h2>Wasted and saved kWh</h2></div></div>
+  <div class="chart-wrap"><canvas id="applianceChart" aria-label="Estimated appliance breakdown"></canvas></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/analytics.js') }}"></script>{% endblock %}

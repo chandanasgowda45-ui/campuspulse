@@ -1,0 +1,1 @@
+"""CampusPulse AI assistant package."""

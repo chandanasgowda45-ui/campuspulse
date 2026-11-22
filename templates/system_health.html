@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}System Health | CampusPulse{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">Diagnostics & Operations</div>
+    <h1>System Health</h1>
+  </div>
+  <button class="secondary-button" id="refreshHealthBtn" type="button">↻ Refresh Status</button>
+</div>
+
+<!-- SMTP Test Button for Admin -->
+{% if current_user.role == 'admin' %}
+<div class="panel" style="padding:16px 20px;margin-top:16px;display:flex;justify-content:space-between;align-items:center;">
+  <div>
+    <strong style="font-size:13px;">Email Service Verification</strong>
+    <p style="color:var(--muted);font-size:11px;margin:2px 0 0;">Send a real test email through the configured SMTP provider to verify delivery.</p>
+  </div>
+  <button class="primary-button" id="sendTestEmailBtn" type="button" style="height:36px;font-size:11px;">Send test email</button>
+</div>
+{% endif %}
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:20px;" id="healthCardsGrid">
+  <!-- Database Card -->
+  <div class="panel" style="padding:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:14px;margin:0;">Database</h3>
+      <span class="status-dot" id="dotDb"></span>
+    </div>
+    <div style="font-size:18px;font-weight:700;margin:12px 0 4px;" id="titleDb">Checking...</div>
+    <p style="color:var(--muted);font-size:11px;margin:0;" id="descDb">—</p>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:#8fa0b5;" id="adviceDb">—</div>
+  </div>
+
+  <!-- Simulator Card -->
+  <div class="panel" style="padding:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:14px;margin:0;">Simulator</h3>
+      <span class="status-dot" id="dotSim"></span>
+    </div>
+    <div style="font-size:18px;font-weight:700;margin:12px 0 4px;" id="titleSim">Checking...</div>
+    <p style="color:var(--muted);font-size:11px;margin:0;" id="descSim">—</p>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:#8fa0b5;" id="adviceSim">—</div>
+  </div>
+
+  <!-- Webcam / YOLO Card -->
+  <div class="panel" style="padding:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:14px;margin:0;">Webcam & YOLO</h3>
+      <span class="status-dot" id="dotVision"></span>
+    </div>
+    <div style="font-size:18px;font-weight:700;margin:12px 0 4px;" id="titleVision">Checking...</div>
+    <p style="color:var(--muted);font-size:11px;margin:0;" id="descVision">—</p>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:#8fa0b5;" id="adviceVision">—</div>
+  </div>
+
+  <!-- Telegram Card -->
+  <div class="panel" style="padding:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:14px;margin:0;">Telegram Alerts</h3>
+      <span class="status-dot" id="dotTelegram"></span>
+    </div>
+    <div style="font-size:18px;font-weight:700;margin:12px 0 4px;" id="titleTelegram">Checking...</div>
+    <p style="color:var(--muted);font-size:11px;margin:0;" id="descTelegram">—</p>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:#8fa0b5;" id="adviceTelegram">—</div>
+  </div>
+
+  <!-- AI Assistant Card -->
+  <div class="panel" style="padding:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:14px;margin:0;">AI Assistant</h3>
+      <span class="status-dot" id="dotAi"></span>
+    </div>
+    <div style="font-size:18px;font-weight:700;margin:12px 0 4px;" id="titleAi">Checking...</div>
+    <p style="color:var(--muted);font-size:11px;margin:0;" id="descAi">—</p>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:#8fa0b5;" id="adviceAi">—</div>
+  </div>
+
+  <!-- Email / SMTP Card -->
+  <div class="panel" style="padding:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:14px;margin:0;">Email Service</h3>
+      <span class="status-dot" id="dotEmail"></span>
+    </div>
+    <div style="font-size:18px;font-weight:700;margin:12px 0 4px;" id="titleEmail">Checking...</div>
+    <p style="color:var(--muted);font-size:11px;margin:0;" id="descEmail">—</p>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:#8fa0b5;" id="adviceEmail">—</div>
+  </div>
+
+  <!-- Deployment Mode Card -->
+  <div class="panel" style="padding:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:14px;margin:0;">Deployment Mode</h3>
+      <span class="status-dot" id="dotDeploy"></span>
+    </div>
+    <div style="font-size:18px;font-weight:700;margin:12px 0 4px;" id="titleDeploy">Checking...</div>
+    <p style="color:var(--muted);font-size:11px;margin:0;" id="descDeploy">—</p>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:#8fa0b5;" id="adviceDeploy">—</div>
+  </div>
+</div>
+
+<script>
+  const csrf = '{{ csrf_token() }}';
+
+  async function loadHealth() {
+    try {
+      const data = await CampusPulse.fetchJson('/api/health');
+      const s = data.services || {};
+      const emailInfo = data.email || {};
+      const deployInfo = data.deployment || {};
+
+      // DB
+      setCard('Db', s.database?.status || 'ok', s.database?.status === 'ok' ? 'Reachable' : 'Unreachable', s.database?.message, 'Database connection is operational and responding to queries.');
+
+      // Sim
+      setCard('Sim', s.simulator?.status || 'disabled', s.simulator?.status === 'ok' ? 'Running' : 'Paused', s.simulator?.message, s.simulator?.status === 'ok' ? 'Simulator is generating readings actively.' : 'Click "Start simulation" on the Dashboard to resume readings.');
+
+      // Vision
+      setCard('Vision', s.webcam_yolo?.status || 'disabled', s.webcam_yolo?.status === 'ok' ? 'Ready' : 'Pending', s.webcam_yolo?.message, 'Camera and YOLO model are loaded for virtual demonstration room R11.');
+
+      // Telegram
+      setCard('Telegram', s.telegram?.status || 'disabled', s.telegram?.status === 'ok' ? 'Configured' : 'Not configured', s.telegram?.message, s.telegram?.status === 'ok' ? 'Alerts will be sent to the configured chat.' : 'Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to .env to enable instant notifications.');
+
+      // AI
+      setCard('Ai', s.assistant?.status || 'degraded', s.assistant?.status === 'ok' ? 'Configured (API)' : 'Rule-Based Fallback', s.assistant?.message, s.assistant?.status === 'ok' ? 'Connected to configured AI provider.' : 'Add AI_API_KEY to .env to activate external model generation; fallback rules active.');
+
+      // Email
+      setCard('Email', emailInfo.status || 'disabled', emailInfo.configured ? 'Active' : 'Unconfigured', emailInfo.message, emailInfo.configured ? 'Verification codes and password reset emails are operational.' : 'Add SMTP_HOST, SMTP_USER, and SMTP_PASSWORD to .env to enable user verification emails.');
+
+      // Deploy
+      setCard('Deploy', deployInfo.status || 'degraded', deployInfo.mode || 'SQLite', deployInfo.message, deployInfo.advice);
+
+    } catch (err) {
+      CampusPulse.toast('Failed to load system health: ' + err.message, 'error');
+    }
+  }
+
+  function setCard(id, status, title, desc, advice) {
+    const dot = document.getElementById('dot' + id);
+    const titleEl = document.getElementById('title' + id);
+    const descEl = document.getElementById('desc' + id);
+    const adviceEl = document.getElementById('advice' + id);
+
+    if (dot) dot.className = 'status-dot ' + (status === 'ok' ? 'ok' : (status === 'degraded' ? 'warn' : 'err'));
+    if (titleEl) titleEl.textContent = title;
+    if (descEl) descEl.textContent = desc || '';
+    if (adviceEl) adviceEl.textContent = advice || '';
+  }
+
+  document.getElementById('refreshHealthBtn')?.addEventListener('click', () => {
+    loadHealth();
+    CampusPulse.toast('Health status refreshed');
+  });
+
+  document.getElementById('sendTestEmailBtn')?.addEventListener('click', async () => {
+    const target = prompt('Enter the destination email address for the test email:');
+    if (!target) return;
+    try {
+      const res = await fetch('/api/health/send-test-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ email: target })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to send test email');
+      CampusPulse.toast('Test email sent successfully. Please check your inbox.');
+    } catch (err) {
+      CampusPulse.toast(err.message, 'error');
+    }
+  });
+
+  loadHealth();
+</script>
+{% endblock %}

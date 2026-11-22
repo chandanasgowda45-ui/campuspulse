@@ -1,0 +1,5 @@
+classroom,subject,start_time,end_time,faculty
+301,Mathematics,09:00,10:00,Faculty A
+301,Electronics,10:00,11:00,Faculty B
+302,Physics,09:00,10:00,Faculty C
+302,Digital Electronics,10:00,11:00,Faculty D

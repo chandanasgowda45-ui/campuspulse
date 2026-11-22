@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if current_user.is_authenticated %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
+  <title>{% block title %}CampusPulse{% endblock %}</title>
+  <link href="{{ url_for('static', filename='css/design.css') }}" rel="stylesheet">
+</head>
+<body data-live-refresh="true">
+  <aside class="app-sidebar" id="appSidebar">
+    <a class="brand" href="/" aria-label="CampusPulse dashboard">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Campus<span>Pulse</span></span>
+    </a>
+    <nav class="primary-nav" aria-label="Primary navigation">
+      <a href="/" class="{{ 'active' if request.path == '/' else '' }}"><span class="nav-icon">⌂</span><span>Dashboard</span></a>
+      <a href="/rooms" class="{{ 'active' if request.path == '/rooms' else '' }}"><span class="nav-icon">▦</span><span>Rooms</span></a>
+      <a href="/analytics" class="{{ 'active' if request.path == '/analytics' else '' }}"><span class="nav-icon">⌁</span><span>Analytics</span></a>
+      <a href="/ai-insights" class="{{ 'active' if request.path == '/ai-insights' else '' }}"><span class="nav-icon">✦</span><span>AI Insights</span></a>
+      <a href="/alerts" class="{{ 'active' if request.path == '/alerts' else '' }}"><span class="nav-icon">△</span><span>Alerts</span></a>
+      <a href="/esg" class="{{ 'active' if request.path == '/esg' else '' }}"><span class="nav-icon">◫</span><span>ESG Reports</span></a>
+      <a href="/audit" class="{{ 'active' if request.path == '/audit' else '' }}"><span class="nav-icon">≡</span><span>Audit</span></a>
+      {% if current_user.is_authenticated and current_user.role == 'admin' %}
+      <a href="/users" class="{{ 'active' if request.path == '/users' else '' }}"><span class="nav-icon">👥</span><span>Users</span></a>
+      {% endif %}
+      <a href="/system-health" class="{{ 'active' if request.path == '/system-health' else '' }}"><span class="nav-icon">♥</span><span>System Health</span></a>
+      <a href="/settings" class="{{ 'active' if request.path == '/settings' else '' }}"><span class="nav-icon">⚙</span><span>Settings</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <span class="environment-dot"></span>
+      <div><strong>Simulation</strong><small>Virtual campus</small></div>
+    </div>
+  </aside>
+  <main class="app-main">
+    <header class="topbar" id="topbar">
+      <button class="icon-button menu-button" id="menuButton" type="button" aria-label="Open navigation" aria-controls="appSidebar" aria-expanded="false">☰</button>
+      <div class="page-heading">
+        <span class="eyebrow">Campus operations</span>
+        <h1>{% block heading %}Campus Energy Management{% endblock %}</h1>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-button" id="commandButton" type="button" aria-label="Open quick navigation" title="Quick navigation (Ctrl+K)">⌕</button>
+        <button class="icon-button" id="themeToggle" type="button" aria-label="Toggle theme" title="Toggle theme">◐</button>
+        {% if current_user.is_authenticated %}
+        <a href="/profile" class="user-chip" title="View profile ({{ current_user.role }})" style="text-decoration:none;color:inherit;">
+          <span class="avatar">{{ current_user.username[0]|upper }}</span>
+          <span><strong>{{ current_user.username }}</strong><small>{{ current_user.role|title }}</small></span>
+        </a>
+        {% endif %}
+      </div>
+      {% if current_user.is_authenticated %}
+      <form action="/logout" method="post" class="logout-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="text-button" type="submit">Logout</button>
+      </form>
+      {% endif %}
+    </header>
+    <div class="notice-bar" role="note">
+      <span class="notice-icon">i</span>
+      <strong>Estimated data only.</strong> Simulation values are not utility measurements.
+    </div>
+    <div id="connectionBanner" class="connection-banner" role="status" aria-live="polite" hidden>
+      <span class="status-dot warning"></span>
+      Live connection interrupted — polling for updates
+    </div>
+    <div class="page-content">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+  <div class="command-backdrop" id="commandBackdrop" hidden>
+    <div class="command-dialog" role="dialog" aria-modal="true" aria-label="Quick navigation">
+      <label for="commandSearch">Jump to page</label>
+      <input id="commandSearch" type="search" autocomplete="off" placeholder="Search navigation…">
+      <div class="command-results" id="commandResults"></div>
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

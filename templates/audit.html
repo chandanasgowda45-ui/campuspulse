@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Audit | CampusPulse{% endblock %}
+{% block heading %}Audit Log{% endblock %}
+{% block content %}
+<section class="table-panel panel">
+  <div class="table-toolbar">
+    <div><span class="eyebrow-label">Operator trace</span><h2 style="margin:3px 0 0;font-size:14px">Recorded actions</h2></div>
+  </div>
+  <div class="filter-grid" style="padding:12px 14px;border-bottom:1px solid var(--line)">
+    <div class="field"><label for="auditRoom">Room</label><input id="auditRoom" type="search" placeholder="R01 or room ID"></div>
+    <div class="field"><label for="auditAction">Action</label><input id="auditAction" type="search" placeholder="relay_override"></div>
+    <div class="field"><label for="auditSince">Since</label><input id="auditSince" type="datetime-local"></div>
+    <div class="field"><label for="auditLimit">Limit</label><select id="auditLimit"><option>25</option><option selected>100</option><option>250</option><option>500</option></select></div>
+  </div>
+  <div class="table-scroll">
+    <table><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Room</th><th>Old</th><th>New</th><th>Source</th></tr></thead><tbody id="auditTableBody"><tr><td colspan="7" class="loading-skeleton">Loading audit entries…</td></tr></tbody></table>
+  </div>
+  <div class="mobile-cards" id="auditMobileCards"><div class="loading-skeleton">Loading audit entries…</div></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/audit.js') }}"></script>{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}ESG Reports | CampusPulse{% endblock %}
+{% block heading %}ESG Reports{% endblock %}
+{% block content %}
+<section class="esg-grid" aria-live="polite">
+  <article class="esg-card panel featured"><span class="eyebrow-label">Monthly estimate</span><h2>Energy consumed</h2><div class="esg-value" id="esgEnergy">—</div><p>Estimated kWh from stored simulation readings.</p></article>
+  <article class="esg-card panel"><span class="eyebrow-label">Monthly estimate</span><h2>Energy saved</h2><div class="esg-value" id="esgSaved">—</div><p>Estimated saved kWh after virtual relay decisions.</p></article>
+  <article class="esg-card panel"><span class="eyebrow-label">CO₂ estimate</span><h2>Carbon avoided</h2><div class="esg-value" id="esgCarbon">—</div><p>Calculated with the configured emission factor.</p></article>
+</section>
+<section class="panel esg-actions">
+  <div style="padding:18px"><span class="eyebrow-label">Reporting output</span><h2 style="margin:6px 0 4px;font-size:14px">Estimated ESG PDF</h2><p style="margin:0;color:var(--muted);font-size:11px">Includes daily, weekly and monthly summaries plus room-wise appliance estimates.</p></div>
+  <a class="primary-button" style="margin-right:18px;text-decoration:none" href="/esg/report.pdf">Download ESG PDF</a>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/esg.js') }}"></script>{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}AI Insights | CampusPulse{% endblock %}
+{% block heading %}AI Insights{% endblock %}
+{% block content %}
+<section class="ai-grid" aria-live="polite">
+  <article class="ai-card panel"><div class="ai-card-icon">⌁</div><span class="eyebrow-label">Forecast</span><div class="ai-card-value" id="forecastValue">—</div><h2>Estimated demand</h2><p id="forecastMeta">Loading model metrics…</p></article>
+  <article class="ai-card panel"><div class="ai-card-icon">△</div><span class="eyebrow-label">Anomalies</span><div class="ai-card-value" id="anomalyValue">—</div><h2>Detected patterns</h2><p id="anomalyMeta">Loading anomaly status…</p></article>
+  <article class="ai-card panel"><div class="ai-card-icon">✦</div><span class="eyebrow-label">Assistant</span><div class="ai-card-value" id="insightsProvider">—</div><h2>Advisory summary</h2><p id="insightsFallback">Loading CampusPulse insights…</p></article>
+</section>
+<section class="chat-panel panel">
+  <div class="chat-stream" id="chatStream" aria-live="polite">
+    <div class="chat-message assistant"><strong>CampusPulse</strong><p>Ask about current room state, estimated waste, or operating recommendations.</p></div>
+  </div>
+  <aside class="chat-compose">
+    <span class="eyebrow-label">Quick prompts</span>
+    <div class="quick-chips">
+      <button class="quick-chip" type="button">Where is waste highest?</button>
+      <button class="quick-chip" type="button">Summarize today</button>
+      <button class="quick-chip" type="button">Which relays need review?</button>
+    </div>
+    <form id="assistantChatForm">
+      <label class="field" for="assistantQuestion"><span>Ask CampusPulse</span><textarea id="assistantQuestion" maxlength="2000" required placeholder="Ask a question…"></textarea></label>
+      <button class="primary-button" type="submit" style="width:100%">Send</button>
+    </form>
+  </aside>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/ai.js') }}"></script>{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | CampusPulse{% endblock %}
+{% block heading %}Energy Overview{% endblock %}
+{% block content %}
+<section class="health-strip" id="serviceStatus" aria-live="polite">
+  <div class="health-pill"><span class="status-dot"></span><strong>Database</strong> checking</div>
+  <div class="health-pill"><span class="status-dot"></span><strong>Simulator</strong> checking</div>
+  <div class="health-pill"><span class="status-dot"></span><strong>Webcam/YOLO</strong> checking</div>
+  <div class="health-pill"><span class="status-dot"></span><strong>Telegram</strong> checking</div>
+</section>
+<div class="button-row" style="justify-content:flex-end;margin-bottom:12px">
+  <a class="secondary-button" href="/api/export.csv">Export CSV</a>
+  {% if current_user.role == 'admin' %}
+  <button class="ghost-button" id="resetDemoBtn" type="button" style="color:#ff6b78;border-color:rgba(255,107,120,.3);">Reset demo</button>
+  <button class="ghost-button" id="pauseSimulation" type="button">Pause</button>
+  <button class="primary-button" id="startSimulation" type="button">Start simulation</button>
+  {% endif %}
+</div>
+<section class="kpi-grid" id="dashboardSummary" aria-live="polite">
+  <article class="kpi-card panel teal loading-skeleton"><span class="kpi-label">Loading</span></article>
+  <article class="kpi-card panel amber loading-skeleton"><span class="kpi-label">Loading</span></article>
+  <article class="kpi-card panel red loading-skeleton"><span class="kpi-label">Loading</span></article>
+  <article class="kpi-card panel violet loading-skeleton"><span class="kpi-label">Loading</span></article>
+</section>
+<section class="dashboard-layout" style="margin-top:12px">
+  <article class="rooms-stage panel">
+    <div class="panel-head">
+      <div><span class="eyebrow-label">Campus map</span><h2>Room operations</h2></div>
+      <span class="source-label">11 virtual rooms</span>
+    </div>
+    <div class="room-grid" id="dashboardRooms">
+      {% for room in rooms %}
+      <button class="room-block" type="button" data-room="{{ room.room_code }}" draggable="true" aria-label="{{ room.room_code }} waiting for reading">
+        <span class="room-block-head"><span class="room-code">{{ room.room_code }}</span><span class="room-floor">Waiting</span></span>
+        <span class="room-block-power"><strong>— kW</strong><span>{{ room.data_source }}</span></span>
+      </button>
+      {% endfor %}
+    </div>
+  </article>
+  <aside class="room-detail panel" id="roomDetail">
+    <div class="room-detail-empty">Select a room block to inspect live estimated readings.</div>
+  </aside>
+</section>
+<section class="history-panel panel">
+  <div class="panel-head">
+    <div><span class="eyebrow-label">Stored estimates</span><h2>Room history</h2></div>
+    <div class="button-row">
+      <select id="historyRoom" aria-label="Room">
+        {% for room in rooms %}<option value="{{ room.room_code }}">{{ room.room_code }}</option>{% endfor %}
+      </select>
+      <select id="historyRange" aria-label="Range">
+        <option value="1d">1 day</option><option value="7d" selected>7 days</option><option value="30d">30 days</option>
+      </select>
+    </div>
+  </div>
+  <div class="chart-wrap"><canvas id="historyChart" aria-label="Room energy history"></canvas></div>
+</section>
+{% endblock %}
+{% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}

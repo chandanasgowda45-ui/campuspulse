@@ -1,0 +1,24 @@
+.auth-tabs{display:flex;gap:6px;padding:4px;border-radius:10px;background:rgba(168,190,215,.06);margin-bottom:20px}
+.auth-tab{flex:1;height:38px;border:0;border-radius:7px;background:transparent;color:#94a5b8;font-size:11px;font-weight:600;cursor:pointer;transition:.18s ease}
+.auth-tab.active{background:rgba(54,215,189,.15);color:#36d7bd;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.oauth-buttons{display:grid;gap:10px;margin-bottom:18px}
+.oauth-btn{display:flex;align-items:center;justify-content:center;gap:10px;height:44px;border:1px solid rgba(168,190,215,.16);border-radius:8px;background:rgba(168,190,215,.05);color:#f0f6fc;font-size:12px;font-weight:600;text-decoration:none;transition:.2s ease}
+.oauth-btn:hover{background:rgba(168,190,215,.12);border-color:rgba(168,190,215,.28);color:#fff}
+.oauth-btn svg{width:18px;height:18px}
+.auth-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:#6e7f94;font-size:10px;text-transform:uppercase;letter-spacing:.1em}
+.auth-divider::before,.auth-divider::after{content:'';flex:1;height:1px;background:rgba(168,190,215,.12)}
+.pw-strength{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px;height:4px}
+.pw-strength-bar{border-radius:2px;background:rgba(168,190,215,.14);transition:.2s ease}
+.pw-strength-bar.weak{background:#ff6b78}
+.pw-strength-bar.fair{background:#ffbe55}
+.pw-strength-bar.good{background:#a89cff}
+.pw-strength-bar.strong{background:#36d7bd}
+.pw-hint{font-size:10px;color:#8fa0b5;margin-top:4px}
+.otp-input-group{display:flex;gap:8px;justify-content:center;margin:20px 0}
+.otp-digit{width:46px;height:54px;border:1px solid rgba(168,190,215,.18);border-radius:8px;background:rgba(168,190,215,.04);color:#36d7bd;font-size:24px;font-weight:700;text-align:center;outline:0;font-family:monospace}
+.otp-digit:focus{border-color:rgba(54,215,189,.6);box-shadow:0 0 0 3px rgba(54,215,189,.1)}
+.auth-links{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:11px}
+.auth-link{color:#36d7bd;text-decoration:none;transition:.18s ease}
+.auth-link:hover{text-decoration:underline;color:#54e5cd}
+.auth-remember{display:flex;align-items:center;gap:6px;font-size:11px;color:#a5b4c5;cursor:pointer}
+.auth-remember input{accent-color:#36d7bd;cursor:pointer}

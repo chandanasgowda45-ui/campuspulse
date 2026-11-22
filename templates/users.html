@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+
+{% block title %}User Management | CampusPulse{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">Administration & Access Control</div>
+    <h1>User Directory</h1>
+  </div>
+  <button class="primary-button" id="createUserBtn" type="button"><span>+ New User</span></button>
+</div>
+
+<div class="panel" style="padding:20px;margin-top:20px;">
+  <div class="table-scroll">
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead>
+        <tr style="border-bottom:1px solid var(--line);text-align:left;color:var(--muted);font-size:10px;text-transform:uppercase;">
+          <th style="padding:10px;">ID</th>
+          <th style="padding:10px;">User</th>
+          <th style="padding:10px;">Email</th>
+          <th style="padding:10px;">Role</th>
+          <th style="padding:10px;">Provider</th>
+          <th style="padding:10px;">Status</th>
+          <th style="padding:10px;">Last Login</th>
+          <th style="padding:10px;text-align:right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="usersTableBody">
+        {% for u in users %}
+        <tr style="border-bottom:1px solid rgba(168,190,215,.08);" data-id="{{ u.id }}">
+          <td style="padding:12px 10px;color:var(--muted);">#{{ u.id }}</td>
+          <td style="padding:12px 10px;">
+            <strong>{{ u.username }}</strong>
+            {% if u.full_name %}<div style="color:var(--muted);font-size:11px;">{{ u.full_name }}</div>{% endif %}
+          </td>
+          <td style="padding:12px 10px;">
+            {{ u.email or '—' }}
+            {% if u.email %}
+            <span style="font-size:10px;color:{{ '#36d7bd' if u.email_verified else '#ffbe55' }};">
+              {{ '✓' if u.email_verified else '⚠' }}
+            </span>
+            {% endif %}
+          </td>
+          <td style="padding:12px 10px;">
+            <select class="role-select" data-id="{{ u.id }}" style="height:28px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);font-size:11px;" {{ 'disabled' if u.username == current_user.username and u.role == 'admin' else '' }}>
+              <option value="viewer" {{ 'selected' if u.role == 'viewer' else '' }}>viewer</option>
+              <option value="faculty" {{ 'selected' if u.role == 'faculty' else '' }}>faculty</option>
+              <option value="admin" {{ 'selected' if u.role == 'admin' else '' }}>admin</option>
+            </select>
+          </td>
+          <td style="padding:12px 10px;text-transform:capitalize;">{{ u.auth_provider or 'password' }}</td>
+          <td style="padding:12px 10px;">
+            {% if u.locked_until %}
+            <span style="color:#ff6b78;font-size:11px;">🔒 Locked</span>
+            {% elif not u.active %}
+            <span style="color:var(--muted);font-size:11px;">Inactive</span>
+            {% else %}
+            <span style="color:#36d7bd;font-size:11px;">Active</span>
+            {% endif %}
+          </td>
+          <td style="padding:12px 10px;color:var(--muted);">{{ u.last_login or 'Never' }}</td>
+          <td style="padding:12px 10px;text-align:right;">
+            {% if u.locked_until %}
+            <button class="ghost-button unlock-btn" data-id="{{ u.id }}" type="button" style="padding:4px 8px;font-size:10px;">Unlock</button>
+            {% endif %}
+            {% if u.username != current_user.username %}
+            <button class="ghost-button reset-pw-btn" data-id="{{ u.id }}" type="button" style="padding:4px 8px;font-size:10px;">Reset PW</button>
+            <button class="ghost-button delete-btn" data-id="{{ u.id }}" type="button" style="padding:4px 8px;font-size:10px;color:#ff6b78;">Delete</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  const csrf = '{{ csrf_token() }}';
+
+  document.querySelectorAll('.role-select').forEach(sel => {
+    sel.addEventListener('change', async () => {
+      const id = sel.dataset.id;
+      const role = sel.value;
+      try {
+        const res = await fetch(`/api/users/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ role })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to update role');
+        CampusPulse.toast(`Updated user role to ${role}`);
+      } catch (err) {
+        CampusPulse.toast(err.message, 'error');
+        setTimeout(() => location.reload(), 1500);
+      }
+    });
+  });
+
+  document.querySelectorAll('.unlock-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      try {
+        const res = await fetch(`/api/users/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ unlock: true })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to unlock');
+        CampusPulse.toast('User account unlocked');
+        location.reload();
+      } catch (err) {
+        CampusPulse.toast(err.message, 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.reset-pw-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      const newPw = prompt('Enter a temporary password (min 8 characters):');
+      if (!newPw) return;
+      if (newPw.length < 8) return alert('Password must be at least 8 characters');
+      try {
+        const res = await fetch(`/api/users/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ password: newPw })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to reset password');
+        CampusPulse.toast('Password reset successfully');
+      } catch (err) {
+        CampusPulse.toast(err.message, 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.delete-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      if (!confirm('Are you sure you want to deactivate this user?')) return;
+      try {
+        const res = await fetch(`/api/users/${id}`, {
+          method: 'DELETE',
+          headers: { 'X-CSRF-Token': csrf }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to delete');
+        CampusPulse.toast('User deactivated');
+        location.reload();
+      } catch (err) {
+        CampusPulse.toast(err.message, 'error');
+      }
+    });
+  });
+
+  document.getElementById('createUserBtn')?.addEventListener('click', async () => {
+    const username = prompt('Enter username:');
+    if (!username) return;
+    const password = prompt('Enter temporary password (min 8 characters):');
+    if (!password || password.length < 8) return alert('Password must be >= 8 chars');
+    const role = prompt('Enter role (viewer, faculty, admin):', 'viewer');
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ username, password, role })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create user');
+      CampusPulse.toast(`User ${username} created`);
+      location.reload();
+    } catch (err) {
+      CampusPulse.toast(err.message, 'error');
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Alerts | CampusPulse{% endblock %}
+{% block heading %}Alerts{% endblock %}
+{% block content %}
+<section class="alerts-summary-strip" id="alertsSummaryStrip" aria-label="Alert summary counts">
+  <div class="summary-group">
+    <span class="summary-group-label">Severity</span>
+    <span class="summary-pill"><span class="status-dot error"></span>Critical: <strong>0</strong></span>
+    <span class="summary-pill"><span class="status-dot warning"></span>Warning: <strong>0</strong></span>
+    <span class="summary-pill"><span class="status-dot"></span>Info: <strong>0</strong></span>
+  </div>
+  <div class="summary-group">
+    <span class="summary-group-label">Status</span>
+    <span class="summary-pill"><span class="status-chip status-down">Open</span><strong>0</strong></span>
+    <span class="summary-pill"><span class="status-chip status-pending">Acknowledged</span><strong>0</strong></span>
+    <span class="summary-pill"><span class="status-chip status-cut">Resolved</span><strong>0</strong></span>
+  </div>
+</section>
+<section class="table-panel panel">
+  <div class="table-toolbar">
+    <div><span class="eyebrow-label">Operator queue</span><h2 style="margin:3px 0 0;font-size:14px">Campus alerts</h2></div>
+    <div class="button-row"><select id="alertStatusFilter" aria-label="Alert status"><option value="">All statuses</option><option value="OPEN">Open</option><option value="ACKNOWLEDGED">Acknowledged</option><option value="RESOLVED">Resolved</option></select></div>
+  </div>
+  <div class="table-scroll">
+    <table class="alerts-table"><thead><tr><th>Time</th><th>Room</th><th>Severity</th><th>Category</th><th>Message</th><th>Status</th>{% if current_user.role in ['admin','faculty'] %}<th>Response</th>{% endif %}</tr></thead><tbody id="alertsTableBody"><tr><td colspan="{% if current_user.role in ['admin','faculty'] %}7{% else %}6{% endif %}" class="loading-skeleton">Loading alerts…</td></tr></tbody></table>
+  </div>
+  <div class="table-pagination" id="alertsPagination">
+    <div class="pagination-info" id="paginationInfo">Showing 0 alerts</div>
+    <div class="pagination-controls">
+      <button class="secondary-button" id="prevPageBtn" type="button" aria-label="Previous page">← Previous</button>
+      <span class="pagination-page-indicator" id="pageIndicator">Page 1 of 1</span>
+      <button class="secondary-button" id="nextPageBtn" type="button" aria-label="Next page">Next →</button>
+    </div>
+  </div>
+  <div class="mobile-cards" id="alertsMobileCards"><div class="loading-skeleton">Loading alerts…</div></div>
+</section>
+{% endblock %}
+{% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/alerts.js') }}"></script>{% endblock %}

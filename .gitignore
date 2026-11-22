@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.env
+*.db
+*.sqlite
+*.sqlite3
+logs/*.log
+models/trained/*
+data/generated/*
+data/exports/*
+data/reports/*
+*.pdf
+.vscode/settings.json
+
+campuspulse-test.db
