@@ -2,7 +2,7 @@
 
 1. Run `.\.venv\Scripts\python.exe app.py`.
 2. Open `http://127.0.0.1:5000`.
-3. Sign in with an authorized account.
+3. Sign in with an authorized account or click "Continue with email" to sign in passwordlessly using a 6-digit verification code sent to your configured inbox. If registering for the first time via email code, a viewer account is created and an onboarding prompt asks for your name.
 4. Use the Dashboard to inspect the 11-room campus map, start or pause simulation,
    export CSV, and open room details. Simulator start, pause and relay controls
    are available only to administrators.

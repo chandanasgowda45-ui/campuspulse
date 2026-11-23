@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to CampusPulse</title>
+  <link href="{{ url_for('static', filename='css/design.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/auth.css') }}" rel="stylesheet">
+</head>
+<body class="login-page">
+  <div class="login-orb orb-one"></div>
+  <div class="login-orb orb-two"></div>
+  <main class="login-shell" style="grid-template-columns:1fr;place-items:center;min-height:100vh;">
+    <section class="login-panel" style="width:min(440px,94%);padding:20px;">
+      <div class="login-card" style="width:100%;">
+        <div class="login-card-head">
+          <span class="status-dot ok"></span>
+          <span>Account created</span>
+        </div>
+        <h2>What's your name?</h2>
+        <p>Your viewer account is active. Tell us your name to personalize your CampusPulse workspace.</p>
+
+        {% if error %}<div class="form-error" role="alert">{{ error }}</div>{% endif %}
+
+        <form method="post" action="/auth/onboarding-name">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <label for="fullName">Your Full Name</label>
+          <div class="input-wrap">
+            <span aria-hidden="true">👤</span>
+            <input id="fullName" name="full_name" placeholder="Prof. Jane Doe" value="{{ user.full_name or '' }}" required autofocus>
+          </div>
+
+          <button class="primary-button login-submit" type="submit" style="margin-top:20px;"><span>Continue to Dashboard</span><b>→</b></button>
+        </form>
+
+        <div class="login-foot">
+          <a href="/" class="auth-link">Skip for now →</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

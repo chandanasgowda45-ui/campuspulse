@@ -110,6 +110,7 @@ def inject_auth():
         "current_user": current_user,
         "google_enabled": bool(current_app.config.get("GOOGLE_CLIENT_ID")),
         "apple_enabled": bool(current_app.config.get("ENABLE_APPLE_AUTH")),
+        "smtp_enabled": is_smtp_configured(),
     }
 
 
@@ -646,4 +647,290 @@ def delete_user(user_id):
     write_audit_log(db, "user_deleted", old_value=row["role"], new_value="inactive",
                     source="api", details=row["username"], username=audit_username())
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Passwordless Sign-In Flow: Continue with Email
+# ---------------------------------------------------------------------------
+
+@auth_bp.route("/auth/email-code/request", methods=["POST"])
+def email_code_request():
+    expected_csrf = session.get("_csrf_token")
+    token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
+    if not expected_csrf or token != expected_csrf:
+        return render_template("login.html", error="Invalid CSRF token", active_tab="email_code"), 403
+
+    if not is_smtp_configured():
+        return render_template(
+            "login.html",
+            error="Email sign-in is unavailable because SMTP is not configured in .env.",
+            active_tab="email_code"
+        ), 503
+
+    email = request.form.get("email", "").strip().lower()
+    ip = request.remote_addr or "unknown_ip"
+    
+    # Rate limit by IP and by email
+    if is_rate_limited(f"email_code_ip_{ip}", limit=10, window_seconds=60):
+        return render_template("login.html", error="Too many requests from your IP. Please wait a minute.", active_tab="email_code"), 429
+    if email and is_rate_limited(f"email_code_email_{email}", limit=5, window_seconds=60):
+        return render_template("login.html", error="Too many requests for this email. Please wait a minute.", active_tab="email_code"), 429
+
+    if not email or not re.match(r"[^@]+@[^@]+\.[^@]+", email):
+        return render_template("login.html", error="Please enter a valid email address.", active_tab="email_code"), 400
+
+    db = get_db()
+    user_row = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+
+    # If user exists and is locked, check lockout
+    now = datetime.now(timezone.utc)
+    is_locked = False
+    if user_row:
+        locked_until = user_row["locked_until"]
+        if locked_until:
+            if isinstance(locked_until, str):
+                locked_until = datetime.fromisoformat(locked_until)
+            if locked_until.tzinfo is None:
+                locked_until = locked_until.replace(tzinfo=timezone.utc)
+            if now < locked_until:
+                is_locked = True
+                write_audit_log(
+                    db, "email_code_requested_blocked",
+                    old_value=None, new_value=email,
+                    source="web", details="account is currently locked",
+                    username=user_row["username"]
+                )
+                db.commit()
+
+    # If not locked, generate OTP code and send email
+    if not is_locked:
+        user_id = user_row["id"] if user_row else None
+        code = create_otp(email, purpose="email_login", user_id=user_id, expiry_minutes=10)
+        text_c, html_c = render_otp_email(code, purpose_label="sign-in")
+        success, send_err = send_email(email, "Your CampusPulse Sign-In Code", text_c, html_c)
+        if not success:
+            write_audit_log(
+                db, "email_code_send_failed",
+                old_value=None, new_value=email,
+                source="web", details=f"smtp error: {send_err}",
+                username=user_row["username"] if user_row else None
+            )
+            db.commit()
+            return render_template(
+                "login.html",
+                error=f"Failed to deliver email: {send_err}. Please verify SMTP settings.",
+                active_tab="email_code"
+            ), 502
+
+        write_audit_log(
+            db, "email_code_requested",
+            old_value=None, new_value=email,
+            source="web", details="login code sent",
+            username=user_row["username"] if user_row else None
+        )
+        db.commit()
+
+    # Always set session and redirect to verify screen with neutral message
+    session["pending_email_code"] = email
+    return redirect(url_for("auth.email_code_verify_page"))
+
+
+@auth_bp.route("/auth/email-code/verify", methods=["GET", "POST"])
+def email_code_verify_page():
+    email = session.get("pending_email_code")
+    if not email:
+        return redirect(url_for("auth.login"))
+
+    if request.method == "GET":
+        csrf_token()
+        return render_template("verify_email_code.html", email=email)
+
+    expected_csrf = session.get("_csrf_token")
+    token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
+    if not expected_csrf or token != expected_csrf:
+        return render_template("verify_email_code.html", email=email, error="Invalid CSRF token"), 403
+
+    code = request.form.get("otp_code", "").strip()
+    if not code:
+        digits = [request.form.get(f"digit_{i}", "") for i in range(1, 7)]
+        code = "".join(digits).strip()
+
+    db = get_db()
+    user_row = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    now = datetime.now(timezone.utc)
+
+    # Check if account is locked
+    if user_row:
+        locked_until = user_row["locked_until"]
+        if locked_until:
+            if isinstance(locked_until, str):
+                locked_until = datetime.fromisoformat(locked_until)
+            if locked_until.tzinfo is None:
+                locked_until = locked_until.replace(tzinfo=timezone.utc)
+            if now < locked_until:
+                write_audit_log(
+                    db, "email_code_verify_blocked",
+                    old_value=None, new_value=email,
+                    source="web", details="account is locked",
+                    username=user_row["username"]
+                )
+                db.commit()
+                return render_template(
+                    "verify_email_code.html",
+                    email=email,
+                    error="Account locked due to failed attempts. Please try again later."
+                ), 403
+
+    # Verify code
+    success, msg = verify_otp(email, code, purpose="email_login")
+    if not success:
+        # If user exists, track failed attempts
+        if user_row:
+            failed = (user_row["failed_login_count"] or 0) + 1
+            locked_time = None
+            if failed >= 5:
+                locked_time = now + timedelta(minutes=15)
+                write_audit_log(
+                    db, "account_locked",
+                    old_value=str(failed), new_value="locked_15min",
+                    source="web", details=f"lockout for user {user_row['username']}",
+                    username=user_row["username"]
+                )
+            db.execute("UPDATE users SET failed_login_count=?, locked_until=? WHERE id=?",
+                       (failed, locked_time, user_row["id"]))
+            write_audit_log(
+                db, "email_code_verify_failed",
+                old_value=None, new_value=email,
+                source="web", details=f"attempt {failed}/5: {msg}",
+                username=user_row["username"]
+            )
+            db.commit()
+            if failed >= 5:
+                return render_template(
+                    "verify_email_code.html",
+                    email=email,
+                    error="Account locked due to 5 failed attempts. Please try again in 15 minutes."
+                ), 403
+        else:
+            write_audit_log(
+                db, "email_code_verify_failed",
+                old_value=None, new_value=email,
+                source="web", details=f"unknown user attempt: {msg}",
+                username=None
+            )
+            db.commit()
+
+        return render_template("verify_email_code.html", email=email, error=msg), 400
+
+    # Verification succeeded!
+    session.pop("pending_email_code", None)
+
+    if user_row:
+        # Existing user: reset failures, mark email verified if not already
+        db.execute("UPDATE users SET failed_login_count=0, locked_until=NULL, email_verified=true WHERE id=?",
+                   (user_row["id"],))
+        write_audit_log(
+            db, "email_code_login_success",
+            old_value=None, new_value=user_row["role"],
+            source="web", details="signed in via email code",
+            username=user_row["username"]
+        )
+        db.commit()
+        # Refetch fresh user
+        fresh_user = db.execute("SELECT * FROM users WHERE id=?", (user_row["id"],)).fetchone()
+        login_user(User(fresh_user))
+        return redirect("/")
+    else:
+        # New user: create viewer account with email verified
+        base_user = email.split("@")[0][:24]
+        username = base_user
+        counter = 1
+        while db.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone():
+            username = f"{base_user}_{counter}"
+            counter += 1
+
+        random_pw = secrets.token_urlsafe(24)
+        db.execute(
+            """INSERT INTO users
+               (username, password_hash, role, active, email, email_verified, full_name, auth_provider, created_at, session_version)
+               VALUES (?, ?, 'viewer', true, ?, true, ?, 'email_code', ?, 1)""",
+            (username, generate_password_hash(random_pw), email, base_user.capitalize(), now)
+        )
+        new_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        write_audit_log(
+            db, "user_registered_email_code",
+            old_value=None, new_value="viewer",
+            source="web", details=f"registered {email} via email code",
+            username=username
+        )
+        db.commit()
+
+        fresh_user = db.execute("SELECT * FROM users WHERE id=?", (new_id,)).fetchone()
+        login_user(User(fresh_user))
+        # Store onboarding flag in session to ask for their name once
+        session["needs_name_onboarding"] = True
+        return redirect(url_for("auth.onboarding_name_page"))
+
+
+@auth_bp.route("/auth/onboarding-name", methods=["GET", "POST"])
+@login_required
+def onboarding_name_page():
+    if not session.get("needs_name_onboarding"):
+        return redirect("/")
+
+    if request.method == "GET":
+        csrf_token()
+        return render_template("onboarding_name.html", user=current_user)
+
+    token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
+    if token != session.get("_csrf_token"):
+        return render_template("onboarding_name.html", user=current_user, error="Invalid CSRF token"), 403
+
+    full_name = request.form.get("full_name", "").strip()
+    if full_name:
+        db = get_db()
+        db.execute("UPDATE users SET full_name=? WHERE id=?", (full_name, int(current_user.id)))
+        write_audit_log(
+            db, "profile_name_updated",
+            old_value=current_user.full_name, new_value=full_name,
+            source="web", details="onboarding name set",
+            username=current_user.username
+        )
+        db.commit()
+
+    session.pop("needs_name_onboarding", None)
+    return redirect("/")
+
+
+@auth_bp.route("/auth/email-code/resend", methods=["POST"])
+def email_code_resend():
+    email = session.get("pending_email_code")
+    if not email:
+        return jsonify({"error": "No pending email code session"}), 400
+
+    token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
+    if token != session.get("_csrf_token"):
+        return jsonify({"error": "Invalid CSRF token"}), 403
+
+    if is_rate_limited(f"email_code_resend_{email}", limit=1, window_seconds=60):
+        return jsonify({"error": "Please wait 60 seconds before requesting another code."}), 429
+
+    db = get_db()
+    user_row = db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+    code = create_otp(email, purpose="email_login", user_id=user_row["id"] if user_row else None, expiry_minutes=10)
+    text_c, html_c = render_otp_email(code, purpose_label="sign-in")
+    success, send_err = send_email(email, "Your CampusPulse Sign-In Code", text_c, html_c)
+    if not success:
+        return jsonify({"error": f"Failed to send email: {send_err}"}), 502
+
+    write_audit_log(
+        db, "email_code_resent",
+        old_value=None, new_value=email,
+        source="web", details="login code resent",
+        username=user_row["username"] if user_row else None
+    )
+    db.commit()
+
+    return jsonify({"success": True, "message": "A fresh sign-in code has been sent."})
+
     return jsonify({"status": "deleted", "id": user_id})

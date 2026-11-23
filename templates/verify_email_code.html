@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enter Sign-In Code | CampusPulse</title>
+  <link href="{{ url_for('static', filename='css/design.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/auth.css') }}" rel="stylesheet">
+</head>
+<body class="login-page">
+  <div class="login-orb orb-one"></div>
+  <div class="login-orb orb-two"></div>
+  <main class="login-shell" style="grid-template-columns:1fr;place-items:center;min-height:100vh;">
+    <section class="login-panel" style="width:min(440px,94%);padding:20px;">
+      <div class="login-card" style="width:100%;">
+        <div class="login-card-head">
+          <span class="status-dot ok"></span>
+          <span>Passwordless sign-in</span>
+        </div>
+        <h2>Enter security code</h2>
+        <p>If an account matches <strong style="color:#f0f6fc;">{{ email }}</strong>, or if you are registering, a 6-digit code has been sent. It expires in 10 minutes.</p>
+
+        {% if error %}<div class="form-error" id="verifyError" role="alert">{{ error }}</div>{% endif %}
+
+        <form method="post" action="/auth/email-code/verify" id="emailCodeVerifyForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="otp_code" id="fullOtpCode">
+
+          <div class="otp-input-group" id="otpGroup">
+            <input class="otp-digit" type="text" maxlength="1" inputmode="numeric" pattern="[0-9]*" autofocus>
+            <input class="otp-digit" type="text" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+            <input class="otp-digit" type="text" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+            <input class="otp-digit" type="text" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+            <input class="otp-digit" type="text" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+            <input class="otp-digit" type="text" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          </div>
+
+          <button class="primary-button login-submit" type="submit" id="submitOtpBtn"><span>Verify & Sign in</span><b>→</b></button>
+        </form>
+
+        <div style="margin-top:20px;text-align:center;font-size:11px;color:#a5b4c5;">
+          <span>Didn't receive the code? </span>
+          <button type="button" id="resendBtn" class="auth-link" style="background:none;border:none;cursor:pointer;font-size:11px;padding:0;">Resend code</button>
+          <span id="countdownText" style="color:#6e7f94;display:none;"></span>
+        </div>
+
+        <div class="login-foot"><a href="/login" class="auth-link">← Return to sign in</a></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const digits = Array.from(document.querySelectorAll('.otp-digit'));
+    const fullOtp = document.getElementById('fullOtpCode');
+    const form = document.getElementById('emailCodeVerifyForm');
+
+    function updateFullCode() {
+      fullOtp.value = digits.map(d => d.value).join('');
+    }
+
+    digits.forEach((digit, idx) => {
+      digit.addEventListener('input', (e) => {
+        const val = e.target.value.replace(/[^0-9]/g, '');
+        digit.value = val ? val[0] : '';
+        updateFullCode();
+        if (digit.value && idx < digits.length - 1) {
+          digits[idx + 1].focus();
+        }
+      });
+
+      digit.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !digit.value && idx > 0) {
+          digits[idx - 1].focus();
+        }
+      });
+
+      digit.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData('text').replace(/[^0-9]/g, '');
+        if (text) {
+          for (let i = 0; i < digits.length; i++) {
+            digits[i].value = text[i] || '';
+          }
+          updateFullCode();
+          const nextIdx = Math.min(text.length, digits.length - 1);
+          digits[nextIdx].focus();
+        }
+      });
+    });
+
+    form?.addEventListener('submit', () => updateFullCode());
+
+    // Resend with 60-second cooldown
+    const resendBtn = document.getElementById('resendBtn');
+    const countdown = document.getElementById('countdownText');
+    let timer = 0;
+
+    function startCooldown(sec = 60) {
+      timer = sec;
+      resendBtn.style.display = 'none';
+      countdown.style.display = 'inline';
+      countdown.textContent = `(Resend available in ${timer}s)`;
+
+      const interval = setInterval(() => {
+        timer--;
+        if (timer <= 0) {
+          clearInterval(interval);
+          resendBtn.style.display = 'inline';
+          countdown.style.display = 'none';
+        } else {
+          countdown.textContent = `(Resend available in ${timer}s)`;
+        }
+      }, 1000);
+    }
+
+    resendBtn?.addEventListener('click', async () => {
+      try {
+        resendBtn.disabled = true;
+        const res = await fetch('/auth/email-code/resend', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRF-Token': '{{ csrf_token() }}'
+          },
+          body: 'csrf_token={{ csrf_token() }}'
+        });
+        const data = await res.json();
+        if (res.ok) {
+          startCooldown(60);
+        } else {
+          alert(data.error || 'Failed to resend code');
+          resendBtn.disabled = false;
+        }
+      } catch (err) {
+        alert('Network error while resending code.');
+        resendBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

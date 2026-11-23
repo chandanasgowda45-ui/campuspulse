@@ -37,7 +37,8 @@
         </div>
 
         <div class="auth-tabs" role="tablist">
-          <button class="auth-tab {{ 'active' if active_tab != 'signup' else '' }}" id="tabSignInBtn" type="button" role="tab">Sign in</button>
+          <button class="auth-tab {{ 'active' if active_tab not in ['signup', 'email_code'] else '' }}" id="tabSignInBtn" type="button" role="tab">Sign in</button>
+          <button class="auth-tab {{ 'active' if active_tab == 'email_code' else '' }}" id="tabEmailCodeBtn" type="button" role="tab">Email code</button>
           <button class="auth-tab {{ 'active' if active_tab == 'signup' else '' }}" id="tabSignUpBtn" type="button" role="tab">Create account</button>
         </div>
 
@@ -66,10 +67,10 @@
         {% endif %}
 
         <!-- SIGN IN FORM -->
-        <div id="signInSection" style="{{ 'display:none;' if active_tab == 'signup' else '' }}">
+        <div id="signInSection" style="{{ 'display:none;' if active_tab in ['signup', 'email_code'] else '' }}">
           <h2>Welcome back</h2>
           <p>Sign in with your email or username.</p>
-          <form method="post" action="/login" id="loginForm" class="{{ 'shake' if error and active_tab != 'signup' else '' }}">
+          <form method="post" action="/login" id="loginForm" class="{{ 'shake' if error and active_tab not in ['signup', 'email_code'] else '' }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="username">Username or Email</label>
             <div class="input-wrap">
@@ -91,6 +92,28 @@
             </div>
             <button class="primary-button login-submit" type="submit"><span>Enter workspace</span><b aria-hidden="true">→</b></button>
           </form>
+        </div>
+
+        <!-- EMAIL CODE (PASSWORDLESS) FORM -->
+        <div id="emailCodeSection" style="{{ '' if active_tab == 'email_code' else 'display:none;' }}">
+          <h2>Sign in with code</h2>
+          <p>We'll send a 6-digit login code to your inbox.</p>
+          {% if smtp_enabled %}
+          <form method="post" action="/auth/email-code/request" id="emailCodeForm" class="{{ 'shake' if error and active_tab == 'email_code' else '' }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="emailCodeInput">Email Address</label>
+            <div class="input-wrap">
+              <span aria-hidden="true">✉</span>
+              <input id="emailCodeInput" name="email" type="email" placeholder="name@campus.edu" required>
+            </div>
+            <button class="primary-button login-submit" type="submit" style="margin-top:20px;"><span>Send security code</span><b aria-hidden="true">→</b></button>
+          </form>
+          {% else %}
+          <div style="margin-top:16px;padding:14px;border:1px solid rgba(255,190,85,0.3);background:rgba(255,190,85,0.08);border-radius:8px;font-size:12px;color:#ffbe55;">
+            <strong>Email service unconfigured</strong>
+            <p style="margin:4px 0 0;color:var(--muted);font-size:11px;">Passwordless sign-in requires SMTP settings in <code>.env</code>. Please sign in with username and password or ask an administrator.</p>
+          </div>
+          {% endif %}
         </div>
 
         <!-- SIGN UP / CREATE ACCOUNT FORM -->
@@ -139,23 +162,22 @@
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
   <script>
     const tabSignIn = document.getElementById('tabSignInBtn');
+    const tabEmailCode = document.getElementById('tabEmailCodeBtn');
     const tabSignUp = document.getElementById('tabSignUpBtn');
     const secSignIn = document.getElementById('signInSection');
+    const secEmailCode = document.getElementById('emailCodeSection');
     const secSignUp = document.getElementById('signUpSection');
 
-    tabSignIn?.addEventListener('click', () => {
-      tabSignIn.classList.add('active');
-      tabSignUp.classList.remove('active');
-      secSignIn.style.display = '';
-      secSignUp.style.display = 'none';
-    });
+    function switchTab(activeBtn, showSection) {
+      [tabSignIn, tabEmailCode, tabSignUp].forEach(b => b?.classList.remove('active'));
+      [secSignIn, secEmailCode, secSignUp].forEach(s => { if (s) s.style.display = 'none'; });
+      activeBtn?.classList.add('active');
+      if (showSection) showSection.style.display = '';
+    }
 
-    tabSignUp?.addEventListener('click', () => {
-      tabSignUp.classList.add('active');
-      tabSignIn.classList.remove('active');
-      secSignUp.style.display = '';
-      secSignIn.style.display = 'none';
-    });
+    tabSignIn?.addEventListener('click', () => switchTab(tabSignIn, secSignIn));
+    tabEmailCode?.addEventListener('click', () => switchTab(tabEmailCode, secEmailCode));
+    tabSignUp?.addEventListener('click', () => switchTab(tabSignUp, secSignUp));
 
     // Password strength meter
     const regPw = document.getElementById('regPassword');

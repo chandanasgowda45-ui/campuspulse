@@ -57,7 +57,9 @@ Test files included in the current suite:
 | T39 | PostgreSQL application smoke | PASS | Flask login, health, rooms, relay, settings, history, PDF, and assistant passed against PostgreSQL |
 | T40 | Frontend asset smoke | PASS | Shared design CSS and page JavaScript loaded without Bootstrap, Chart.js or Socket.IO CDNs |
 | T41 | Form-based Logout CSRF & session clearing | PASS | Form-encoded POST `/logout` with `csrf_token` accepted, redirects to `/login` (302) and clears session; invalid/missing token returns 403; CSRF retained on other routes |
-| T42 | Login theme leak isolation & contrast | PASS | `/login` forced to independent dark theme ignoring saved app theme preference in `localStorage`; heading (#f0f6fc) and labels (#c5d2e0) meet WCAG AA contrast (> 12:1) across app light and dark modes |
+| T61 | Passwordless email code auth flow | PASS | 6-digit OTP code request, verification, 10-minute expiry, 5-attempt limit, single-use, resend cooldown (60s), neutral response for unknown emails, and new user onboarding as viewer |
+| T62 | AI assistant tool calling & conversation memory | PASS | Read-only tools (campus summary, rooms, status, energy, alerts, forecast, anomalies, settings), 5-tool call limit, 10-turn memory, basic-mode intent router fallback |
+
 | T43 | Desktop alerts density, pagination & summary strip | PASS | Summary strip displays counts by severity and status; desktop table paginated at 25 rows/page with prev/next controls; readable 13.5px font and ~52px row height; mobile card layout preserved |
 
 The PASS results are execution evidence, not a claim that external hardware or

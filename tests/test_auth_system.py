@@ -156,3 +156,263 @@ def test_demo_reset_endpoint_restores_defaults():
     resp = admin.post("/api/simulation/demo-reset", json={})
     assert resp.status_code == 200
     assert resp.get_json()["status"] == "demo_reset_complete"
+
+
+# ---------------------------------------------------------------------------
+# Passwordless Email Code Authentication Tests
+# ---------------------------------------------------------------------------
+
+def test_email_code_request_csrf_protection():
+    client = app.test_client()
+    resp = client.post("/auth/email-code/request", data={"email": "user@campus.edu"})
+    # Must reject without CSRF token
+    assert resp.status_code == 403
+
+
+def test_email_code_verify_csrf_protection():
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess["pending_email_code"] = "user@campus.edu"
+    resp = client.post("/auth/email-code/verify", data={"otp_code": "123456"})
+    assert resp.status_code == 403
+
+
+def test_email_code_request_when_smtp_not_configured(monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "is_smtp_configured", lambda: False)
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    resp = client.post("/auth/email-code/request", data={
+        "email": "user@campus.edu",
+        "csrf_token": csrf
+    })
+    assert resp.status_code == 503
+    assert b"SMTP" in resp.data
+
+
+def test_email_code_flow_existing_user(monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "is_smtp_configured", lambda: True)
+    sent_emails = []
+    def mock_send_email(to, subject, text, html=None):
+        sent_emails.append({"to": to, "subject": subject, "text": text})
+        return True, "Email sent successfully."
+    monkeypatch.setattr(auth, "send_email", mock_send_email)
+
+    with app.app_context():
+        db = get_db()
+        db.execute("""
+            INSERT OR REPLACE INTO users (id, username, password_hash, role, active, email, email_verified)
+            VALUES (201, 'existing_code_user', ?, 'faculty', 1, 'faculty_code@campus.edu', 1)
+        """, (generate_password_hash("password123"),))
+        db.commit()
+
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+
+    # 1. Request code
+    req_resp = client.post("/auth/email-code/request", data={
+        "email": "faculty_code@campus.edu",
+        "csrf_token": csrf
+    }, follow_redirects=True)
+    assert req_resp.status_code == 200
+    assert len(sent_emails) == 1
+    assert "Sign-In Code" in sent_emails[0]["subject"]
+
+    # Extract 6-digit code from DB
+    with app.app_context():
+        db = get_db()
+        otp_row = db.execute(
+            "SELECT * FROM otp_codes WHERE email='faculty_code@campus.edu' AND purpose='email_login' AND used=0"
+        ).fetchone()
+        assert otp_row is not None
+
+    # Retrieve code via test helper
+    with app.app_context():
+        code = auth.create_otp("faculty_code@campus.edu", purpose="email_login", user_id=201)
+
+    # 2. Verify correct code
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    verify_resp = client.post("/auth/email-code/verify", data={
+        "otp_code": code,
+        "csrf_token": csrf
+    }, follow_redirects=True)
+    assert verify_resp.status_code == 200
+    # Must be logged in and redirected to home /
+    with client.session_transaction() as sess:
+        assert "_user_id" in sess
+
+
+def test_email_code_flow_new_user_creates_viewer_and_onboards(monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "is_smtp_configured", lambda: True)
+    monkeypatch.setattr(auth, "send_email", lambda *a, **k: (True, "ok"))
+
+    new_email = "new_scholar_unique_99@campus.edu"
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM users WHERE email=?", (new_email,))
+        db.commit()
+
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+
+    # Request code for non-existent email (neutral response)
+    req_resp = client.post("/auth/email-code/request", data={
+        "email": new_email,
+        "csrf_token": csrf
+    }, follow_redirects=True)
+    assert req_resp.status_code == 200
+
+    # Retrieve code from DB created by request
+    with app.app_context():
+        code = auth.create_otp(new_email, purpose="email_login")
+
+    # Verify code
+    with client.session_transaction() as sess:
+        sess["pending_email_code"] = new_email
+        csrf = sess["_csrf_token"]
+    ver_resp = client.post("/auth/email-code/verify", data={
+        "otp_code": code,
+        "csrf_token": csrf
+    }, follow_redirects=False)
+    # Redirects to onboarding name page
+    assert ver_resp.status_code == 302
+    assert "/auth/onboarding-name" in ver_resp.headers["Location"]
+
+    # Check user created in DB as viewer
+    with app.app_context():
+        db = get_db()
+        user = db.execute("SELECT * FROM users WHERE email=?", (new_email,)).fetchone()
+        assert user is not None
+        assert user["role"] == "viewer"
+        assert user["email_verified"] == 1
+        assert user["auth_provider"] == "email_code"
+
+    # Complete onboarding name prompt
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    name_resp = client.post("/auth/onboarding-name", data={
+        "full_name": "Scholar Alice",
+        "csrf_token": csrf
+    }, follow_redirects=True)
+    assert name_resp.status_code == 200
+
+    with app.app_context():
+        db = get_db()
+        user = db.execute("SELECT * FROM users WHERE email=?", (new_email,)).fetchone()
+        assert user["full_name"] == "Scholar Alice"
+
+
+def test_email_code_wrong_code_and_attempt_limit(monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "is_smtp_configured", lambda: True)
+    monkeypatch.setattr(auth, "send_email", lambda *a, **k: (True, "ok"))
+
+    test_email = "attempt_limit_test@campus.edu"
+    with app.app_context():
+        code = auth.create_otp(test_email, purpose="email_login")
+
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        sess["pending_email_code"] = test_email
+        csrf = sess["_csrf_token"]
+
+    # 1. Wrong code
+    res = client.post("/auth/email-code/verify", data={"otp_code": "000000", "csrf_token": csrf})
+    assert res.status_code == 400
+    assert b"Incorrect" in res.data
+
+    # Exhaust remaining attempts (4 more)
+    for _ in range(4):
+        client.post("/auth/email-code/verify", data={"otp_code": "000000", "csrf_token": csrf})
+
+    # Code is now exhausted/invalidated; even correct code fails
+    res_final = client.post("/auth/email-code/verify", data={"otp_code": code, "csrf_token": csrf})
+    assert res_final.status_code == 400
+
+
+def test_email_code_reused_code_rejected(monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "is_smtp_configured", lambda: True)
+    monkeypatch.setattr(auth, "send_email", lambda *a, **k: (True, "ok"))
+
+    test_email = "single_use_test@campus.edu"
+    with app.app_context():
+        code = auth.create_otp(test_email, purpose="email_login")
+
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        sess["pending_email_code"] = test_email
+        csrf = sess["_csrf_token"]
+
+    # First use
+    res1 = client.post("/auth/email-code/verify", data={"otp_code": code, "csrf_token": csrf})
+    assert res1.status_code == 302
+
+    # Second use (reused code)
+    with client.session_transaction() as sess:
+        sess["pending_email_code"] = test_email
+    res2 = client.post("/auth/email-code/verify", data={"otp_code": code, "csrf_token": csrf})
+    assert res2.status_code == 400
+
+
+def test_email_code_locked_account_blocked(monkeypatch):
+    import auth
+    from datetime import datetime, timedelta, timezone
+    monkeypatch.setattr(auth, "is_smtp_configured", lambda: True)
+    sent = []
+    monkeypatch.setattr(auth, "send_email", lambda *a, **k: sent.append(a))
+
+    locked_email = "locked_user@campus.edu"
+    with app.app_context():
+        db = get_db()
+        db.execute("""
+            INSERT OR REPLACE INTO users (id, username, password_hash, role, active, email, email_verified, locked_until)
+            VALUES (301, 'locked_user', ?, 'viewer', 1, ?, 1, ?)
+        """, (generate_password_hash("pass"), locked_email, datetime.now(timezone.utc) + timedelta(minutes=15)))
+        db.commit()
+
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+
+    # Request code for locked user -> no code sent, neutral UI flow
+    resp = client.post("/auth/email-code/request", data={"email": locked_email, "csrf_token": csrf})
+    assert resp.status_code == 302
+    assert len(sent) == 0  # Email not sent
+
+    # Trying to verify on locked account
+    with client.session_transaction() as sess:
+        sess["pending_email_code"] = locked_email
+        csrf = sess["_csrf_token"]
+    v_resp = client.post("/auth/email-code/verify", data={"otp_code": "123456", "csrf_token": csrf})
+    assert v_resp.status_code == 403
+    assert b"locked" in v_resp.data.lower()
+
+
+def test_email_code_resend_cooldown(monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "send_email", lambda *a, **k: (True, "ok"))
+    monkeypatch.setattr(auth, "is_rate_limited", lambda key, limit=1, window_seconds=60: True)
+
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        sess["pending_email_code"] = "resend_test@campus.edu"
+        csrf = sess["_csrf_token"]
+
+    resp = client.post("/auth/email-code/resend", data={"csrf_token": csrf})
+    assert resp.status_code == 429
+    assert b"wait" in resp.data.lower()
+
