@@ -3,24 +3,65 @@
 {% block heading %}AI Insights{% endblock %}
 {% block content %}
 <section class="ai-grid" aria-live="polite">
-  <article class="ai-card panel"><div class="ai-card-icon">⌁</div><span class="eyebrow-label">Forecast</span><div class="ai-card-value" id="forecastValue">—</div><h2>Estimated demand</h2><p id="forecastMeta">Loading model metrics…</p></article>
-  <article class="ai-card panel"><div class="ai-card-icon">△</div><span class="eyebrow-label">Anomalies</span><div class="ai-card-value" id="anomalyValue">—</div><h2>Detected patterns</h2><p id="anomalyMeta">Loading anomaly status…</p></article>
-  <article class="ai-card panel"><div class="ai-card-icon">✦</div><span class="eyebrow-label">Assistant</span><div class="ai-card-value" id="insightsProvider">—</div><h2>Advisory summary</h2><p id="insightsFallback">Loading CampusPulse insights…</p></article>
+  <article class="ai-card panel">
+    <div class="ai-card-icon">⌁</div>
+    <span class="eyebrow-label">Forecast</span>
+    <div class="ai-card-value" id="forecastValue">—</div>
+    <h2>Estimated demand</h2>
+    <p id="forecastMeta">Loading model metrics…</p>
+  </article>
+  <article class="ai-card panel">
+    <div class="ai-card-icon">△</div>
+    <span class="eyebrow-label">Anomalies</span>
+    <div class="ai-card-value" id="anomalyValue">—</div>
+    <h2>Detected patterns</h2>
+    <p id="anomalyMeta">Loading anomaly status…</p>
+  </article>
+  <article class="ai-card panel">
+    <div class="ai-card-icon">✦</div>
+    <span class="eyebrow-label">Assistant Status</span>
+    <div class="ai-card-value" id="insightsProvider">—</div>
+    <h2>Advisory summary</h2>
+    <p id="insightsFallback">Loading CampusPulse insights…</p>
+  </article>
 </section>
+
 <section class="chat-panel panel">
-  <div class="chat-stream" id="chatStream" aria-live="polite">
-    <div class="chat-message assistant"><strong>CampusPulse</strong><p>Ask about current room state, estimated waste, or operating recommendations.</p></div>
+  <div style="display:flex; flex-direction:column; height: 500px;">
+    <div class="chat-header-bar" style="display:flex; justify-content:space-between; align-items:center; padding:10px 18px; border-bottom:1px solid var(--line); font-size:12px;">
+      <div id="aiConnectionStatus" style="display:flex; align-items:center; gap:6px; color:var(--muted);">
+        <span class="status-dot" style="width:8px; height:8px; border-radius:50%; background:#ffbe55; display:inline-block;" id="aiStatusDot"></span>
+        <span id="aiStatusLabel">Checking AI status…</span>
+      </div>
+      <button id="newChatBtn" class="secondary-button" type="button" style="padding:4px 10px; font-size:11px; height:auto;">
+        ✦ New Chat
+      </button>
+    </div>
+
+    <div class="chat-stream" id="chatStream" aria-live="polite" style="flex:1; overflow-y:auto; padding:18px;">
+      <div class="chat-message assistant">
+        <strong>CampusPulse Assistant</strong>
+        <p>Hello! I am your conversational campus energy assistant. Ask me about room status, active warnings, energy savings, or demand forecasts.</p>
+      </div>
+    </div>
   </div>
+
   <aside class="chat-compose">
     <span class="eyebrow-label">Quick prompts</span>
     <div class="quick-chips">
-      <button class="quick-chip" type="button">Where is waste highest?</button>
-      <button class="quick-chip" type="button">Summarize today</button>
-      <button class="quick-chip" type="button">Which relays need review?</button>
+      <button class="quick-chip" type="button">How is R05 doing?</button>
+      <button class="quick-chip" type="button">Which rooms are wasting power right now?</button>
+      <button class="quick-chip" type="button">How much have we saved today?</button>
+      <button class="quick-chip" type="button">Any warnings?</button>
+      <button class="quick-chip" type="button">Compare R01 and R02</button>
+      <button class="quick-chip" type="button">Forecast for R04</button>
     </div>
     <form id="assistantChatForm">
-      <label class="field" for="assistantQuestion"><span>Ask CampusPulse</span><textarea id="assistantQuestion" maxlength="2000" required placeholder="Ask a question…"></textarea></label>
-      <button class="primary-button" type="submit" style="width:100%">Send</button>
+      <label class="field" for="assistantQuestion">
+        <span>Ask CampusPulse</span>
+        <textarea id="assistantQuestion" maxlength="2000" required placeholder="Ask a question… (Press Enter to send, Shift+Enter for new line)"></textarea>
+      </label>
+      <button class="primary-button" id="assistantSendBtn" type="submit" style="width:100%">Send</button>
     </form>
   </aside>
 </section>

@@ -550,15 +550,16 @@ def assistant_chat():
     if len(question) > 2000:
         return jsonify({"error": "question must be 2000 characters or fewer"}), 400
     username = current_user.username
+    user_id = getattr(current_user, "id", username)
     if not assistant_module.rate_limiter.allow(username):
         return jsonify({
             "status": "rate_limited",
             "message": "Rate limit exceeded: 20 requests per minute",
-            "fallback": "Please wait before asking another CampusPulse question.",
+            "fallback": True,
+            "answer": "Please wait a moment before asking another question (rate limit exceeded).",
         }), 429
 
     db = get_db()
-    context = assistant_module.build_assistant_context(db)
     write_audit_log(
         db,
         "assistant_request",
@@ -568,49 +569,115 @@ def assistant_chat():
     )
     db.commit()
 
+    # Get server-side conversation history for this user (up to 10 turns)
+    history = assistant_module.get_conversation_history(user_id)
+
     client = assistant_module.assistant_client
-    answer, provider_error = client.generate(question, context)
+    is_conf = getattr(client, "is_configured", lambda: bool(getattr(client, "api_key", False)))()
+    if hasattr(client, "chat"):
+        answer, tools_used, is_fallback, provider_error = client.chat(
+            db=db,
+            user_id=user_id,
+            question=question,
+            conversation_history=history,
+        )
+    else:
+        # Legacy/Mock client support
+        context = assistant_module.build_assistant_context(db)
+        ans, err = client.generate(question, context)
+        if ans:
+            answer, tools_used, is_fallback, provider_error = ans, ["campus context"], False, None
+        else:
+            answer, tools_used = assistant_module.basic_mode_response(db, question)
+            is_fallback, provider_error = True, err
+
+    # Save to history if an answer was generated
     if answer:
-        return jsonify({
-            "status": "ok",
-            "answer": answer,
-            "provider": client.provider,
-            "fallback": False,
-            "advisory_only": True,
-        })
+        assistant_module.append_conversation(user_id, "user", question)
+        assistant_module.append_conversation(user_id, "assistant", answer)
+
+    status_str = "fallback" if is_fallback else "ok"
+    model_name = getattr(client, "model", "Advisory Model") if is_conf else "Basic Mode (Local)"
     return jsonify({
-        "status": "fallback",
-        "answer": assistant_module.fallback_summary(context),
-        "message": provider_error or "AI assistant is unavailable",
-        "fallback": True,
+        "status": status_str,
+        "answer": answer or "No response could be generated.",
+        "tools_used": tools_used,
+        "provider": getattr(client, "provider", "openai"),
+        "model": model_name,
+        "fallback": is_fallback,
         "advisory_only": True,
+        "message": provider_error if is_fallback else None,
     }), 200
+
+
+@api_bp.post("/assistant/clear")
+def assistant_clear():
+    user_id = getattr(current_user, "id", current_user.username)
+    assistant_module.clear_conversation(user_id)
+    return jsonify({"status": "ok", "message": "Conversation history cleared."})
 
 
 @api_bp.get("/assistant/insights")
 def assistant_insights():
     def build():
         db = get_db()
-        context = assistant_module.build_assistant_context(db)
         client = assistant_module.assistant_client
-        answer, provider_error = client.generate(
-            "Summarize the current campus energy situation, identify likely waste,"
-            " name any anomalies, and recommend advisory operator actions.",
-            context,
+        # If client has is_configured, check it; else if it has generate/chat and is not AssistantClient, consider configured
+        if hasattr(client, "is_configured"):
+            is_conf = client.is_configured()
+        else:
+            is_conf = bool(getattr(client, "api_key", True))
+
+        # Derive insights from tool calls rather than full text dump
+        summary_data = assistant_module.get_campus_summary(db)
+        anomalies_data = assistant_module.get_anomalies(db)
+        alerts_data = assistant_module.get_alerts(db, status="OPEN", limit=5)
+        
+        prompt = (
+            f"Provide a 2-sentence executive advisory summary for the campus operator. "
+            f"Data: {summary_data['occupied_rooms']}/{summary_data['total_rooms']} rooms occupied, "
+            f"{summary_data['total_saved_kwh']:.2f} kWh estimated saved today, "
+            f"{alerts_data['count']} active alerts, "
+            f"anomaly status: {anomalies_data.get('model_status')}."
         )
-        if answer:
-            return {
-                "status": "ok",
-                "summary": answer,
-                "provider": client.provider,
-                "fallback": False,
-                "advisory_only": True,
-                "cached": True,
-            }
+        
+        if is_conf:
+            if hasattr(client, "chat"):
+                ans, tools, is_fb, err = client.chat(db, "system_insights", prompt)
+            else:
+                context = assistant_module.build_assistant_context(db)
+                ans, err = client.generate(prompt, context)
+                is_fb = ans is None
+
+            if ans and not is_fb:
+                return {
+                    "status": "ok",
+                    "summary": ans,
+                    "provider": getattr(client, "provider", "Advisory"),
+                    "advisory_only": True,
+                    "fallback": False,
+                    "cached": True,
+                }
+            if ans and not is_fb:
+                return {
+                    "status": "ok",
+                    "summary": ans,
+                    "provider": client.provider,
+                    "advisory_only": True,
+                    "fallback": False,
+                    "cached": True,
+                }
+        
+        # Rule-based fallback insight summary
+        fallback_text = (
+            f"Campus advisory summary (Basic Mode): {summary_data['occupied_rooms']} of "
+            f"{summary_data['total_rooms']} rooms occupied. Estimated {summary_data['total_saved_kwh']:.2f} kWh "
+            f"saved today. {alerts_data['count']} active alert(s) requiring attention."
+        )
         return {
             "status": "fallback",
-            "summary": assistant_module.fallback_summary(context),
-            "message": provider_error or "AI assistant is unavailable",
+            "summary": fallback_text,
+            "message": "AI assistant operating in basic mode or provider unavailable",
             "fallback": True,
             "advisory_only": True,
             "cached": True,
