@@ -1,4 +1,5 @@
 import smtplib
+import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from flask import current_app
@@ -20,9 +21,11 @@ def get_email_status():
             "message": "SMTP not configured. Add SMTP_HOST, SMTP_USER, and SMTP_PASSWORD to .env.",
             "configured": False,
         }
+    port = current_app.config.get("SMTP_PORT", 587)
+    mode_str = "SSL" if int(port) == 465 else "STARTTLS"
     return {
         "status": "ok",
-        "message": f"SMTP configured ({current_app.config.get('SMTP_HOST')}:{current_app.config.get('SMTP_PORT', 587)})",
+        "message": f"SMTP configured ({current_app.config.get('SMTP_HOST')}:{port} via {mode_str})",
         "configured": True,
     }
 
@@ -33,7 +36,7 @@ def send_email(to_email, subject, text_content, html_content=None):
         return False, "SMTP is not configured in .env."
 
     host = current_app.config.get("SMTP_HOST")
-    port = current_app.config.get("SMTP_PORT", 587)
+    port = int(current_app.config.get("SMTP_PORT", 587))
     user = current_app.config.get("SMTP_USER")
     password = current_app.config.get("SMTP_PASSWORD")
     sender = current_app.config.get("SMTP_FROM") or user
@@ -50,18 +53,28 @@ def send_email(to_email, subject, text_content, html_content=None):
 
     try:
         if port == 465:
-            server = smtplib.SMTP_SSL(host, port, timeout=10)
+            # Direct SSL with default SSL context (no STARTTLS)
+            context = ssl.create_default_context()
+            server = smtplib.SMTP_SSL(host, port, context=context, timeout=15)
         else:
-            server = smtplib.SMTP(host, port, timeout=10)
+            # Plain or STARTTLS connection
+            server = smtplib.SMTP(host, port, timeout=15)
             if use_tls:
-                server.starttls()
+                context = ssl.create_default_context()
+                server.starttls(context=context)
+
         server.login(user, password)
         server.send_message(msg)
         server.quit()
         return True, "Email sent successfully."
     except Exception as exc:
-        current_app.logger.error("Failed to send email: %s", exc)
-        return False, str(exc)
+        err_msg = str(exc)
+        # Ensure password is never exposed in error message
+        if password and password in err_msg:
+            err_msg = err_msg.replace(password, "[REDACTED]")
+        current_app.logger.error("Failed to send email: %s", err_msg)
+        return False, f"{type(exc).__name__}: {err_msg}"
+
 
 
 def render_otp_email(code, purpose_label="verification"):

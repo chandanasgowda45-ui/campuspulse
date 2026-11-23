@@ -416,3 +416,129 @@ def test_email_code_resend_cooldown(monkeypatch):
     assert resp.status_code == 429
     assert b"wait" in resp.data.lower()
 
+
+# ---------------------------------------------------------------------------
+# SMTP SSL (465) and STARTTLS (587) Unit Tests
+# ---------------------------------------------------------------------------
+
+def test_smtp_ssl_port_465_uses_smtp_ssl_with_context(monkeypatch):
+    import smtplib
+    from services.email_service import send_email
+
+    ssl_calls = []
+    class FakeSMTP_SSL:
+        def __init__(self, host, port, context=None, timeout=None):
+            ssl_calls.append({"host": host, "port": port, "context": context, "timeout": timeout})
+        def login(self, user, password):
+            ssl_calls.append({"action": "login", "user": user})
+        def send_message(self, msg):
+            ssl_calls.append({"action": "send_message", "to": msg["To"]})
+        def quit(self):
+            ssl_calls.append({"action": "quit"})
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSMTP_SSL)
+
+    with app.app_context():
+        orig_port = app.config.get("SMTP_PORT")
+        orig_host = app.config.get("SMTP_HOST")
+        orig_user = app.config.get("SMTP_USER")
+        orig_pw = app.config.get("SMTP_PASSWORD")
+
+        app.config["SMTP_HOST"] = "smtp.gmail.com"
+        app.config["SMTP_PORT"] = 465
+        app.config["SMTP_USER"] = "tester@campus.edu"
+        app.config["SMTP_PASSWORD"] = "app-pass-secret-1234"
+
+        try:
+            ok, msg = send_email("target@campus.edu", "Test 465", "Body")
+            assert ok is True
+            assert any(c.get("port") == 465 for c in ssl_calls)
+            assert any(c.get("context") is not None for c in ssl_calls)
+            assert any(c.get("action") == "login" and c.get("user") == "tester@campus.edu" for c in ssl_calls)
+            assert any(c.get("action") == "send_message" for c in ssl_calls)
+        finally:
+            app.config["SMTP_PORT"] = orig_port
+            app.config["SMTP_HOST"] = orig_host
+            app.config["SMTP_USER"] = orig_user
+            app.config["SMTP_PASSWORD"] = orig_pw
+
+
+def test_smtp_starttls_port_587_uses_starttls(monkeypatch):
+    import smtplib
+    from services.email_service import send_email
+
+    tls_calls = []
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None):
+            tls_calls.append({"host": host, "port": port, "timeout": timeout})
+        def starttls(self, context=None):
+            tls_calls.append({"action": "starttls", "context": context})
+        def login(self, user, password):
+            tls_calls.append({"action": "login", "user": user})
+        def send_message(self, msg):
+            tls_calls.append({"action": "send_message", "to": msg["To"]})
+        def quit(self):
+            tls_calls.append({"action": "quit"})
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+
+    with app.app_context():
+        orig_port = app.config.get("SMTP_PORT")
+        orig_host = app.config.get("SMTP_HOST")
+        orig_user = app.config.get("SMTP_USER")
+        orig_pw = app.config.get("SMTP_PASSWORD")
+
+        app.config["SMTP_HOST"] = "smtp.gmail.com"
+        app.config["SMTP_PORT"] = 587
+        app.config["SMTP_USER"] = "tester@campus.edu"
+        app.config["SMTP_PASSWORD"] = "app-pass-secret-5678"
+
+        try:
+            ok, msg = send_email("target@campus.edu", "Test 587", "Body")
+            assert ok is True
+            assert any(c.get("port") == 587 for c in tls_calls)
+            assert any(c.get("action") == "starttls" for c in tls_calls)
+            assert any(c.get("action") == "login" for c in tls_calls)
+        finally:
+            app.config["SMTP_PORT"] = orig_port
+            app.config["SMTP_HOST"] = orig_host
+            app.config["SMTP_USER"] = orig_user
+            app.config["SMTP_PASSWORD"] = orig_pw
+
+
+def test_smtp_error_surfacing_redacts_password(monkeypatch):
+    import smtplib
+    from services.email_service import send_email
+
+    class FailingSMTP:
+        def __init__(self, *a, **k):
+            pass
+        def login(self, user, password):
+            raise smtplib.SMTPAuthenticationError(535, f"Bad credentials for secret_token_xyz")
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FailingSMTP)
+
+    with app.app_context():
+        orig_port = app.config.get("SMTP_PORT")
+        orig_host = app.config.get("SMTP_HOST")
+        orig_user = app.config.get("SMTP_USER")
+        orig_pw = app.config.get("SMTP_PASSWORD")
+
+        app.config["SMTP_HOST"] = "smtp.gmail.com"
+        app.config["SMTP_PORT"] = 465
+        app.config["SMTP_USER"] = "tester@campus.edu"
+        app.config["SMTP_PASSWORD"] = "secret_token_xyz"
+
+        try:
+            ok, err = send_email("target@campus.edu", "Fail test", "Body")
+            assert ok is False
+            assert "SMTPAuthenticationError" in err
+            assert "secret_token_xyz" not in err
+            assert "[REDACTED]" in err
+        finally:
+            app.config["SMTP_PORT"] = orig_port
+            app.config["SMTP_HOST"] = orig_host
+            app.config["SMTP_USER"] = orig_user
+            app.config["SMTP_PASSWORD"] = orig_pw
+
+
