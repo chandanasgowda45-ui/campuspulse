@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+{% block title %}Pilot Mode & Validation - CampusPulse{% endblock %}
+{% block heading %}Physical Pilot Mode & Field Validation{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+  <!-- Baseline vs Pilot Impact Card -->
+  <div class="panel" style="margin-bottom: 24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <h3 style="margin:0;">Measured Baseline vs Pilot Impact</h3>
+          <span class="badge" id="pilotDataBadge" style="background:#0284c7; color:#fff; font-size:11px; padding:2px 8px; border-radius:12px;">Loading…</span>
+        </div>
+        <p style="color:var(--text-muted); margin:4px 0 0; font-size:13px;">
+          Empirical field validation comparing unmanaged idle waste before system deployment vs autonomous virtual cutoff.
+        </p>
+      </div>
+      <div>
+        <a href="/api/pilot/export.csv" class="btn btn-secondary" style="font-size:12px; padding:6px 14px;">⬇ Export Pilot Data CSV</a>
+      </div>
+    </div>
+
+    <div class="kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:16px; margin-top:20px;">
+      <div class="kpi-card">
+        <div class="kpi-label">Idle Delay Before System</div>
+        <div class="kpi-value" id="valIdleBefore">-- min</div>
+        <div class="kpi-trend">Measured manual walkout</div>
+      </div>
+      <div class="kpi-card" style="border-left: 4px solid #10b981;">
+        <div class="kpi-label">Idle Delay With CampusPulse</div>
+        <div class="kpi-value" id="valIdleWith" style="color:#10b981;">-- min</div>
+        <div class="kpi-trend">Autonomous virtual cutoff</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Energy Saved (Monthly)</div>
+        <div class="kpi-value" id="valPilotKwh" style="color:#0284c7;">-- kWh</div>
+        <div class="kpi-trend" id="valRoomKwSub">-- kW measured load</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Cost & Carbon Abated</div>
+        <div class="kpi-value" id="valPilotSavings" style="color:#d97706;">₹ --</div>
+        <div class="kpi-trend" id="valPilotCo2">-- kg CO₂e avoided</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Accuracy Spot-Check & Detection Performance -->
+  <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:20px; margin-bottom: 24px;">
+    <!-- Detection Accuracy Metrics -->
+    <div class="panel">
+      <h3>Occupancy Accuracy & Cut-off Reliability</h3>
+      <p style="color:var(--text-muted); font-size:12px;">Ground truth verification submitted by facility attendants.</p>
+      
+      <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:12px; margin: 16px 0;">
+        <div style="background:rgba(255,255,255,0.04); padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <div style="font-size:11px; color:var(--text-muted);">ACCURACY</div>
+          <div style="font-size:24px; font-weight:700; color:#10b981;" id="statAccuracy">--%</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.04); padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <div style="font-size:11px; color:var(--text-muted);">PRECISION</div>
+          <div style="font-size:24px; font-weight:700; color:#0284c7;" id="statPrecision">--%</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.04); padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <div style="font-size:11px; color:var(--text-muted);">RECALL</div>
+          <div style="font-size:24px; font-weight:700; color:#8b5cf6;" id="statRecall">--%</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.04); padding:12px; border-radius:8px; border:1px solid var(--border);">
+          <div style="font-size:11px; color:var(--text-muted);">WRONGFUL CUTS</div>
+          <div style="font-size:24px; font-weight:700; color:#f59e0b;" id="statWrongful">-- / 100 hrs</div>
+        </div>
+      </div>
+
+      <!-- Submit Spot Check Form -->
+      <form id="formSpotCheck" onsubmit="submitSpotCheck(event)" style="border-top:1px solid var(--border); padding-top:16px;">
+        <h4 style="margin:0 0 10px; font-size:14px;">Log Physical Ground-Truth Spot Check</h4>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+          <select id="spotRoom" required style="padding:6px; flex:1;">
+            <option value="R11">R11 (Demo / Camera)</option>
+            <option value="R01">R01 (Classroom)</option>
+            <option value="R02">R02 (Classroom)</option>
+            <option value="R03">R03 (Classroom)</option>
+            <option value="R04">R04 (Classroom)</option>
+            <option value="R05">R05 (Classroom)</option>
+          </select>
+          <select id="spotSystem" required style="padding:6px; flex:1;">
+            <option value="OCCUPIED">System: OCCUPIED</option>
+            <option value="VACANT">System: VACANT</option>
+          </select>
+          <select id="spotActual" required style="padding:6px; flex:1;">
+            <option value="OCCUPIED">Actual: OCCUPIED</option>
+            <option value="VACANT">Actual: VACANT</option>
+          </select>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+            <input type="checkbox" id="spotWrongful"> Wrongful cut-off observed
+          </label>
+          <button type="submit" class="btn btn-primary" style="font-size:12px; padding:4px 12px;">Submit Check</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Log Idle Time Observation Form -->
+    <div class="panel">
+      <h3>Record Measured Idle Observation</h3>
+      <p style="color:var(--text-muted); font-size:12px;">Log physical stopwatch timing of devices left on after class exit.</p>
+      
+      <form id="formObservation" onsubmit="submitObservation(event)" style="margin-top:16px;">
+        <div style="margin-bottom:12px;">
+          <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Classroom</label>
+          <select id="obsRoom" required style="width:100%; padding:8px;">
+            <option value="R11">Room R11 (Virtual Demonstration Room)</option>
+            <option value="R01">Room R01 (Classroom)</option>
+            <option value="R02">Room R02 (Classroom)</option>
+            <option value="R03">Room R03 (Classroom)</option>
+            <option value="R04">Room R04 (Classroom)</option>
+            <option value="R05">Room R05 (Classroom)</option>
+          </select>
+        </div>
+        <div style="display:flex; gap:12px; margin-bottom:12px;">
+          <div style="flex:1;">
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Observation Date</label>
+            <input type="date" id="obsDate" required style="width:100%; padding:8px;">
+          </div>
+          <div style="flex:1;">
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Idle Minutes</label>
+            <input type="number" id="obsIdleMin" step="0.5" min="0" max="300" required placeholder="e.g. 12" style="width:100%; padding:8px;">
+          </div>
+        </div>
+        <div style="margin-bottom:12px;">
+          <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Automation State</label>
+          <select id="obsWithSystem" required style="width:100%; padding:8px;">
+            <option value="1">With CampusPulse System (Autonomous Virtual Cutoff)</option>
+            <option value="0">Without System (Baseline Manual Behavior)</option>
+          </select>
+        </div>
+        <div style="margin-bottom:16px;">
+          <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Observer Notes</label>
+          <input type="text" id="obsNotes" placeholder="e.g. Students left at 11:55, devices off at 12:05" style="width:100%; padding:8px;">
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Record Observation</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Room Device Profile Editor -->
+  <div class="panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <div>
+        <h3 style="margin:0;">Room Device Profiles (Real Wattage Editor)</h3>
+        <p style="color:var(--text-muted); margin:4px 0 0; font-size:13px;">
+          Configure empirical counts and appliance wattages. Custom profiles override the default 75W fan / 20W tube / 250W projector constants.
+        </p>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="data-table" style="width:100%; border-collapse:collapse;">
+        <thead>
+          <tr style="text-align:left; border-bottom:2px solid var(--border);">
+            <th style="padding:10px;">Room</th>
+            <th style="padding:10px;">Fans</th>
+            <th style="padding:10px;">Lights</th>
+            <th style="padding:10px;">Projectors</th>
+            <th style="padding:10px;">Standby Load</th>
+            <th style="padding:10px;">Total Load</th>
+            <th style="padding:10px;">Profile Source</th>
+            <th style="padding:10px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="profilesTableBody">
+          <tr><td colspan="8" style="text-align:center; padding:20px;">Loading room device profiles...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Modal to Edit Device Profile -->
+<div id="modalEditProfile" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center;">
+  <div class="panel" style="max-width:440px; width:90%; background:white; margin:auto;">
+    <h3 style="margin-top:0;" id="editModalTitle">Edit Device Profile</h3>
+    <form id="formEditProfile" onsubmit="saveProfile(event)">
+      <input type="hidden" id="editRoomCode">
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px;">
+        <div>
+          <label style="font-size:11px; font-weight:600;">Fans Count</label>
+          <input type="number" id="editFansCount" min="0" max="20" required style="width:100%; padding:6px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:600;">Fan Watts (each)</label>
+          <input type="number" id="editFanWatts" step="1" min="10" max="300" required style="width:100%; padding:6px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:600;">Lights Count</label>
+          <input type="number" id="editLightsCount" min="0" max="40" required style="width:100%; padding:6px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:600;">Light Watts (each)</label>
+          <input type="number" id="editLightWatts" step="1" min="5" max="100" required style="width:100%; padding:6px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:600;">Projectors Count</label>
+          <input type="number" id="editProjCount" min="0" max="5" required style="width:100%; padding:6px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:600;">Projector Watts</label>
+          <input type="number" id="editProjWatts" step="1" min="50" max="1000" required style="width:100%; padding:6px;">
+        </div>
+      </div>
+      <div style="margin-bottom:16px;">
+        <label style="font-size:11px; font-weight:600;">Standby Electronics Watts</label>
+        <input type="number" id="editStandbyWatts" step="1" min="0" max="300" required style="width:100%; padding:6px;">
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Profile (Pilot)</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+async function loadPilotData() {
+  document.getElementById("obsDate").value = new Date().toISOString().split("T")[0];
+  try {
+    // 1. Summary
+    const sumRes = await fetch("/api/pilot/summary");
+    const summary = await sumRes.json();
+    const badge = document.getElementById("pilotDataBadge");
+    badge.textContent = summary.data_label;
+    badge.style.background = summary.has_pilot_data ? "#10b981" : "#64748b";
+
+    document.getElementById("valIdleBefore").textContent = summary.avg_idle_before_min + " min";
+    document.getElementById("valIdleWith").textContent = summary.avg_idle_with_min + " min";
+    document.getElementById("valPilotKwh").textContent = summary.monthly_saved_kwh + " kWh";
+    document.getElementById("valRoomKwSub").textContent = summary.measured_room_load_kw + " kW measured load";
+    document.getElementById("valPilotSavings").textContent = "₹ " + summary.cost_saved_rs;
+    document.getElementById("valPilotCo2").textContent = summary.co2_avoided_kg + " kg CO₂e avoided";
+
+    // 2. Spot Checks
+    const spotRes = await fetch("/api/pilot/spot-checks");
+    const spots = await spotRes.json();
+    document.getElementById("statAccuracy").textContent = spots.accuracy_pct !== null ? spots.accuracy_pct + "%" : "N/A";
+    document.getElementById("statPrecision").textContent = spots.precision_pct !== null ? spots.precision_pct + "%" : "N/A";
+    document.getElementById("statRecall").textContent = spots.recall_pct !== null ? spots.recall_pct + "%" : "N/A";
+    document.getElementById("statWrongful").textContent = spots.wrongful_cutoffs_per_100_hrs + " / 100 hrs";
+
+    // 3. Profiles
+    const profRes = await fetch("/api/pilot/profiles");
+    const profiles = await profRes.json();
+    const tbody = document.getElementById("profilesTableBody");
+    tbody.innerHTML = profiles.map(p => {
+      const totalW = (p.fans_count * p.fan_watts) + (p.lights_count * p.light_watts) + (p.projectors_count * p.projector_watts) + p.standby_watts;
+      return `
+        <tr style="border-bottom:1px solid var(--border);">
+          <td style="padding:10px;"><strong>${p.room_code}</strong> (${p.room_name})</td>
+          <td style="padding:10px;">${p.fans_count} × ${p.fan_watts}W</td>
+          <td style="padding:10px;">${p.lights_count} × ${p.light_watts}W</td>
+          <td style="padding:10px;">${p.projectors_count} × ${p.projector_watts}W</td>
+          <td style="padding:10px;">${p.standby_watts}W</td>
+          <td style="padding:10px;"><strong>${(totalW/1000).toFixed(3)} kW</strong></td>
+          <td style="padding:10px;">
+            <span class="badge" style="background:${p.source === 'pilot' ? '#10b981' : '#64748b'}; color:#fff; font-size:11px; padding:2px 6px; border-radius:4px;">
+              ${p.source === 'pilot' ? 'Measured (pilot)' : 'Default (demo)'}
+            </span>
+          </td>
+          <td style="padding:10px;">
+            <button class="btn btn-secondary" style="font-size:11px; padding:2px 8px;" onclick='openEditModal(${JSON.stringify(p)})'>Edit</button>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  } catch(e) {
+    console.error("Error loading pilot data:", e);
+  }
+}
+
+function openEditModal(p) {
+  document.getElementById("editModalTitle").textContent = `Edit Profile: ${p.room_code}`;
+  document.getElementById("editRoomCode").value = p.room_code;
+  document.getElementById("editFansCount").value = p.fans_count;
+  document.getElementById("editFanWatts").value = p.fan_watts;
+  document.getElementById("editLightsCount").value = p.lights_count;
+  document.getElementById("editLightWatts").value = p.light_watts;
+  document.getElementById("editProjCount").value = p.projectors_count;
+  document.getElementById("editProjWatts").value = p.projector_watts;
+  document.getElementById("editStandbyWatts").value = p.standby_watts;
+  document.getElementById("modalEditProfile").style.display = "flex";
+}
+
+function closeEditModal() {
+  document.getElementById("modalEditProfile").style.display = "none";
+}
+
+async function saveProfile(e) {
+  e.preventDefault();
+  const payload = {
+    room_code: document.getElementById("editRoomCode").value,
+    fans_count: parseInt(document.getElementById("editFansCount").value),
+    fan_watts: parseFloat(document.getElementById("editFanWatts").value),
+    lights_count: parseInt(document.getElementById("editLightsCount").value),
+    light_watts: parseFloat(document.getElementById("editLightWatts").value),
+    projectors_count: parseInt(document.getElementById("editProjCount").value),
+    projector_watts: parseFloat(document.getElementById("editProjWatts").value),
+    standby_watts: parseFloat(document.getElementById("editStandbyWatts").value),
+  };
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  await fetch("/api/pilot/profiles", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify(payload)
+  });
+  closeEditModal();
+  loadPilotData();
+}
+
+async function submitSpotCheck(e) {
+  e.preventDefault();
+  const payload = {
+    room_code: document.getElementById("spotRoom").value,
+    system_state: document.getElementById("spotSystem").value,
+    actual_state: document.getElementById("spotActual").value,
+    is_wrongful_cutoff: document.getElementById("spotWrongful").checked,
+  };
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  await fetch("/api/pilot/spot-checks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify(payload)
+  });
+  document.getElementById("formSpotCheck").reset();
+  loadPilotData();
+}
+
+async function submitObservation(e) {
+  e.preventDefault();
+  const payload = {
+    room_code: document.getElementById("obsRoom").value,
+    observed_date: document.getElementById("obsDate").value,
+    idle_minutes: parseFloat(document.getElementById("obsIdleMin").value),
+    with_system: document.getElementById("obsWithSystem").value === "1",
+    notes: document.getElementById("obsNotes").value,
+  };
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  await fetch("/api/pilot/observations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify(payload)
+  });
+  document.getElementById("formObservation").reset();
+  loadPilotData();
+}
+
+document.addEventListener("DOMContentLoaded", loadPilotData);
+</script>
+{% endblock %}

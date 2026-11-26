@@ -3,18 +3,54 @@
 {% block heading %}Energy Overview{% endblock %}
 {% block content %}
 <section class="health-strip" id="serviceStatus" aria-live="polite">
-  <div class="health-pill"><span class="status-dot"></span><strong>Database</strong> checking</div>
-  <div class="health-pill"><span class="status-dot"></span><strong>Simulator</strong> checking</div>
-  <div class="health-pill"><span class="status-dot"></span><strong>Webcam/YOLO</strong> checking</div>
-  <div class="health-pill"><span class="status-dot"></span><strong>Telegram</strong> checking</div>
+  <div class="health-pill" id="pillCamera"><span class="status-dot"></span><strong>Camera</strong> checking</div>
+  <div class="health-pill" id="pillYolo"><span class="status-dot"></span><strong>YOLO</strong> checking</div>
+  <div class="health-pill" id="pillDatabase"><span class="status-dot"></span><strong>Database</strong> checking</div>
+  <div class="health-pill" id="pillAi"><span class="status-dot"></span><strong>AI Assistant</strong> checking</div>
+  <div class="health-pill" id="pillSim"><span class="status-dot"></span><strong>Simulation</strong> checking</div>
 </section>
-<div class="button-row" style="justify-content:flex-end;margin-bottom:12px">
-  <a class="secondary-button" href="/api/export.csv">Export CSV</a>
-  {% if current_user.role == 'admin' %}
-  <button class="ghost-button" id="resetDemoBtn" type="button" style="color:#ff6b78;border-color:rgba(255,107,120,.3);">Reset demo</button>
-  <button class="ghost-button" id="pauseSimulation" type="button">Pause</button>
-  <button class="primary-button" id="startSimulation" type="button">Start simulation</button>
-  {% endif %}
+
+<!-- Demo Mode Guide Banner & Presenter Overlay Toggle -->
+<div class="panel" style="margin-bottom:12px; padding:12px 16px; background:linear-gradient(90deg, rgba(56,189,248,0.12), rgba(16,185,129,0.12)); border:1px solid rgba(56,189,248,0.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+  <div>
+    <strong>🎯 Presenter Mode Active:</strong>
+    <span style="color:var(--text-muted); font-size:13px; margin-left:8px;">Follow the 6-step live demo sequence to demonstrate zero hardware, real webcam tracking & 3D virtual relays.</span>
+  </div>
+  <button class="btn btn-primary" id="btnToggleDemoOverlay" style="padding:4px 12px; font-size:12px;" onclick="toggleDemoGuideOverlay()">Demo Sequence Guide</button>
+</div>
+
+<!-- Modal Overlay for Presenter Walkthrough -->
+<div id="demoGuideModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:9999; align-items:center; justify-content:center; backdrop-filter:blur(4px);">
+  <div class="panel" style="max-width:540px; width:92%; background:white; max-height:85vh; overflow-y:auto; padding:24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h3 style="margin:0;">Presenter 6-Step Walkthrough</h3>
+      <button onclick="toggleDemoGuideOverlay()" style="background:none; border:none; font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <ol style="line-height:1.8; padding-left:20px; color:var(--text-primary); font-size:14px;">
+      <li><strong>Step 1: Start Simulation</strong> — Click the <code style="color:#0284c7;">▶ Start simulation</code> button to generate live occupancy telemetry.</li>
+      <li><strong>Step 2: Step in Front of Camera</strong> — Observe Room 11 switch to occupied with live people count and light relay active.</li>
+      <li><strong>Step 3: Step Away (Auto-Cutoff)</strong> — Watch the 10-second countdown safely switch devices OFF with reason logged.</li>
+      <li><strong>Step 4: Explore 3D Digital Twin</strong> — Open <a href="/rooms-3d" target="_blank">3D View</a> to inspect wire particles and smooth fly-in camera animations.</li>
+      <li><strong>Step 5: Run What-If Simulator</strong> — Open <a href="/whatif" target="_blank">What-If Simulator</a> to demonstrate 30-day savings across 1-30 min delays.</li>
+      <li><strong>Step 6: ESG & Audit Trail</strong> — View <a href="/esg/print" target="_blank">Printable ESG Report</a> and verify zero-image optical privacy proof.</li>
+    </ol>
+    <div style="text-align:right; margin-top:16px;">
+      <button class="btn btn-primary" onclick="toggleDemoGuideOverlay()">Got it, let's demo</button>
+    </div>
+  </div>
+</div>
+
+<div class="button-row" style="justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <span class="hud-badge badge-off" id="simulationStatusBadge" style="padding:5px 12px;font-size:12px;letter-spacing:0.5px;">● Simulation Stopped</span>
+    <span style="font-size:11px;color:var(--muted);">R11: Live Webcam • R01-R10: Virtual Model</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <a class="secondary-button" href="/api/export.csv" style="font-size:12px;padding:6px 12px;">Export CSV</a>
+    <button class="ghost-button" id="resetDemoBtn" type="button" style="color:#ff6b78;border-color:rgba(255,107,120,.3);font-size:12px;padding:6px 12px;">Reset demo</button>
+    <button class="ghost-button" id="pauseSimulation" type="button" style="font-size:12px;padding:6px 14px;display:none;">■ Stop simulation</button>
+    <button class="primary-button" id="startSimulation" type="button" style="font-size:12px;padding:6px 16px;box-shadow:0 0 12px rgba(56,189,248,0.35);">▶ Start simulation</button>
+  </div>
 </div>
 <section class="kpi-grid" id="dashboardSummary" aria-live="polite">
   <article class="kpi-card panel teal loading-skeleton"><span class="kpi-label">Loading</span></article>
@@ -22,11 +58,99 @@
   <article class="kpi-card panel red loading-skeleton"><span class="kpi-label">Loading</span></article>
   <article class="kpi-card panel violet loading-skeleton"><span class="kpi-label">Loading</span></article>
 </section>
+
+<!-- Today Operational Report Card & Liquid Energy Gauge -->
+<section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px;">
+  <!-- Environmental Equivalents Card with Animated Counters -->
+  <div class="panel" style="padding:16px;">
+    <span class="eyebrow-label">Real-World Equivalents</span>
+    <h3 style="margin:4px 0 12px; font-size:15px;">Tangible Environmental Impact</h3>
+    <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; text-align:center;">
+      <div style="background:rgba(16,185,129,0.08); padding:8px 4px; border-radius:8px;">
+        <div style="font-size:22px;">🌲</div>
+        <div style="font-size:16px; font-weight:700; color:#10b981;" id="equivTrees">0</div>
+        <div style="font-size:10px; color:var(--text-muted);">Trees Eq. / Yr (21 kg/tree)</div>
+      </div>
+      <div style="background:rgba(56,189,248,0.08); padding:8px 4px; border-radius:8px;">
+        <div style="font-size:22px;">📱</div>
+        <div style="font-size:16px; font-weight:700; color:#0284c7;" id="equivPhones">0</div>
+        <div style="font-size:10px; color:var(--text-muted);">Phone Charges (12 Wh/charge)</div>
+      </div>
+      <div style="background:rgba(245,158,11,0.08); padding:8px 4px; border-radius:8px;">
+        <div style="font-size:22px;">💰</div>
+        <div style="font-size:16px; font-weight:700; color:#d97706;" id="equivRupees">₹ 0</div>
+        <div style="font-size:10px; color:var(--text-muted);">Saved (Tariff Configured)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="padding:16px;">
+    <div class="panel-head">
+      <div><span class="eyebrow-label">Campus Ranking</span><h3 style="margin:2px 0;font-size:14px;">Green Score Leaderboard</h3></div>
+      <span class="badge" style="background:#10b981; color:white; font-size:11px; padding:2px 8px; border-radius:10px;">★ R11 Most Improved</span>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; font-size:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span><strong>1. Room R11</strong> (Virtual Demo)</span>
+        <span style="color:#10b981; font-weight:600;">98 / 100 <span>↑ +12%</span></span>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span><strong>2. Room R04</strong> (Lecture Hall)</span>
+        <span style="color:#10b981; font-weight:600;">92 / 100 <span>↑ +6%</span></span>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span><strong>3. Room R01</strong> (Lab 1)</span>
+        <span style="color:#0284c7; font-weight:600;">86 / 100 <span>↑ +4%</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+  <div class="panel" style="padding:16px;display:flex;align-items:center;gap:18px;">
+    <div style="position:relative;width:90px;height:90px;flex-shrink:0;">
+      <canvas id="liquidGaugeCanvas" width="90" height="90" style="border-radius:50%;background:#091224;border:2px solid #38bdf8;box-shadow:0 0 16px rgba(56,189,248,0.3);"></canvas>
+    </div>
+    <div>
+      <span class="eyebrow-label">Today Efficiency</span>
+      <h3 style="margin:4px 0;font-size:16px;" id="liquidGaugePercent">0% Saved</h3>
+      <p style="font-size:11px;color:var(--muted);margin:0;">Energy reduction vs always-on baseline</p>
+    </div>
+  </div>
+
+  <div class="panel" style="padding:16px;">
+    <div class="panel-head"><div><span class="eyebrow-label">Today Snapshot</span><h3 style="margin:2px 0;font-size:14px;">Operational Metrics</h3></div></div>
+    <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:8px;">
+      <span style="color:var(--muted);">Total Saved Today:</span>
+      <strong id="todaySavedKwh" style="color:#34d399;">— kWh</strong>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px;">
+      <span style="color:var(--muted);">Cost Saved:</span>
+      <strong id="todayCostSaved" style="color:#38bdf8;">₹ —</strong>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px;">
+      <span style="color:var(--muted);">Automatic Cut-Offs:</span>
+      <strong id="todayAutoCuts" style="color:#fbbf24;">— events</strong>
+    </div>
+  </div>
+</section>
 <section class="dashboard-layout" style="margin-top:12px">
   <article class="rooms-stage panel">
     <div class="panel-head">
       <div><span class="eyebrow-label">Campus map</span><h2>Room operations</h2></div>
-      <span class="source-label">11 virtual rooms</span>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <a href="/rooms-3d" class="secondary-button" style="font-size:12px;padding:4px 10px;text-decoration:none;">⬡ View in 3D</a>
+        <span class="source-label">11 virtual rooms</span>
+      </div>
+    </div>
+    <!-- Live Camera Preview Panel for R11 Demo -->
+    <div id="simCameraPreviewPanel" style="display:none;margin-bottom:12px;padding:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong style="font-size:12px;color:#38bdf8;">Live CCTV Stream (Virtual Room R11)</strong>
+        <span id="simCameraBadge" style="font-size:11px;padding:2px 8px;border-radius:4px;background:rgba(52,211,153,0.15);color:#34d399;">● Connected</span>
+      </div>
+      <div style="width:100%;max-width:480px;aspect-ratio:4/3;background:#000;border-radius:6px;overflow:hidden;margin:0 auto;position:relative;">
+        <img id="simCameraStreamImg" src="/api/camera/stream" alt="Live CCTV Preview" style="width:100%;height:100%;object-fit:contain;display:block;">
+      </div>
     </div>
     <div class="room-grid" id="dashboardRooms">
       {% for room in rooms %}
@@ -40,6 +164,24 @@
   <aside class="room-detail panel" id="roomDetail">
     <div class="room-detail-empty">Select a room block to inspect live estimated readings.</div>
   </aside>
+</section>
+
+<!-- Timetable Expected vs Actual Occupancy Comparison Table -->
+<section class="panel" style="margin-top:14px;padding:16px;">
+  <div class="panel-head">
+    <div><span class="eyebrow-label">Curriculum Intelligence</span><h2>Expected vs Actual Occupancy (Current Hour)</h2></div>
+    <span class="source-label" id="comparisonHourBadge">Hour: --:--</span>
+  </div>
+  <div class="table-scroll" style="margin-top:8px;">
+    <table>
+      <thead>
+        <tr><th>Room</th><th>Course / Session</th><th>Expected</th><th>Actual (Vision/Sim)</th><th>Variance Status</th></tr>
+      </thead>
+      <tbody id="timetableComparisonBody">
+        <tr><td colspan="5" class="loading-skeleton">Loading expected vs actual comparison…</td></tr>
+      </tbody>
+    </table>
+  </div>
 </section>
 <section class="history-panel panel">
   <div class="panel-head">

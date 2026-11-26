@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Relay Gateway - CampusPulse{% endblock %}
+{% block heading %}Virtual & Hardware Relay Gateway{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+  <!-- Driver Control & Health Header -->
+  <div class="panel" style="margin-bottom: 24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <h3 style="margin:0 0 6px;">Active Switching Driver</h3>
+        <p style="color:var(--text-muted); margin:0; font-size:13px;">
+          The Virtual Relay Decision Engine dispatches discrete appliance commands through this driver abstraction.
+        </p>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <select id="selectDriver" onchange="switchDriver(this.value)" style="padding:6px 12px; font-weight:600; border-radius:6px;">
+          <option value="VirtualRelayDriver">VirtualRelayDriver (Default / Zero-Hardware)</option>
+          <option value="MockHardwareDriver">MockHardwareDriver (Simulated RS485/Modbus)</option>
+          <option value="HttpRelayDriver" disabled>HttpRelayDriver (Disabled / Production Stub)</option>
+        </select>
+        <button class="btn btn-secondary" onclick="simulateFault()" style="color:#ef4444; border-color:rgba(239,68,68,0.4); font-size:12px;">
+          ⚡ Simulate Relay Fault (3x Retry & Fail-Safe)
+        </button>
+      </div>
+    </div>
+
+    <!-- Gateway Metrics KPI Strip -->
+    <div class="kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:16px; margin-top:20px;">
+      <div class="kpi-card">
+        <div class="kpi-label">Active Relay Driver</div>
+        <div class="kpi-value" id="dispActiveDriver" style="font-size:18px; color:#0284c7;">--</div>
+        <div class="kpi-trend">Dispatches all device commands</div>
+      </div>
+      <div class="kpi-card" style="border-left: 4px solid #10b981;">
+        <div class="kpi-label">Command Acknowledgement</div>
+        <div class="kpi-value" id="dispAckRate" style="color:#10b981;">--%</div>
+        <div class="kpi-trend">Driver round-trip ACK</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Average Switching Latency</div>
+        <div class="kpi-value" id="dispAvgLatency">-- ms</div>
+        <div class="kpi-trend">Measured execution time</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Dispatched Commands</div>
+        <div class="kpi-value" id="dispTotalCmds">--</div>
+        <div class="kpi-trend">Logged with full audit trail</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gateway Command Log Table -->
+  <div class="panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Recent Gateway Commands (Last 50)</h3>
+      <button class="btn btn-secondary" onclick="loadGatewayStatus()" style="font-size:11px; padding:4px 10px;">↻ Refresh</button>
+    </div>
+
+    <div class="table-responsive">
+      <table class="data-table" style="width:100%; border-collapse:collapse;">
+        <thead>
+          <tr style="text-align:left; border-bottom:2px solid var(--border);">
+            <th style="padding:10px;">Timestamp</th>
+            <th style="padding:10px;">Room</th>
+            <th style="padding:10px;">Device Channel</th>
+            <th style="padding:10px;">Command</th>
+            <th style="padding:10px;">Driver</th>
+            <th style="padding:10px;">Status</th>
+            <th style="padding:10px;">Latency</th>
+            <th style="padding:10px;">Retries</th>
+            <th style="padding:10px;">Error Details</th>
+          </tr>
+        </thead>
+        <tbody id="commandLogBody">
+          <tr><td colspan="9" style="text-align:center; padding:20px;">Loading relay command stream...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadGatewayStatus() {
+  try {
+    const res = await fetch("/api/relay-gateway/status");
+    const data = await res.json();
+    document.getElementById("dispActiveDriver").textContent = data.active_driver;
+    document.getElementById("dispAckRate").textContent = data.acknowledgement_rate_pct + "%";
+    document.getElementById("dispAvgLatency").textContent = data.average_latency_ms + " ms";
+    document.getElementById("dispTotalCmds").textContent = data.total_commands;
+    document.getElementById("selectDriver").value = data.active_driver;
+
+    const tbody = document.getElementById("commandLogBody");
+    if (!data.commands || data.commands.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px;">No relay switching commands logged yet. Start simulation or trigger a device switch.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.commands.map(c => `
+      <tr style="border-bottom:1px solid var(--border);">
+        <td style="padding:10px; font-size:12px; color:var(--text-muted);">${c.timestamp.replace('T', ' ').substring(0, 19)}</td>
+        <td style="padding:10px;"><strong>${c.room_code}</strong></td>
+        <td style="padding:10px;">${c.device}</td>
+        <td style="padding:10px;">
+          <span class="badge" style="background:${c.requested_state === 'ON' ? '#10b981' : '#64748b'}; color:#fff; font-size:11px; padding:2px 6px; border-radius:4px;">
+            ${c.requested_state}
+          </span>
+        </td>
+        <td style="padding:10px; font-size:12px;">${c.driver}</td>
+        <td style="padding:10px;">
+          <span style="color:${c.status === 'acknowledged' ? '#10b981' : '#ef4444'}; font-weight:600;">
+            ${c.status === 'acknowledged' ? '✓ Acknowledged' : '✗ Failed'}
+          </span>
+        </td>
+        <td style="padding:10px; font-size:12px;">${c.latency_ms} ms</td>
+        <td style="padding:10px;">${c.retry_count > 0 ? `<span style="color:#f59e0b; font-weight:600;">${c.retry_count} retries</span>` : '0'}</td>
+        <td style="padding:10px; font-size:11px; color:#ef4444;">${c.error_details || '—'}</td>
+      </tr>
+    `).join("");
+  } catch(e) {
+    console.error("Failed to load gateway status", e);
+  }
+}
+
+async function switchDriver(driverName) {
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  await fetch("/api/relay-gateway/select-driver", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify({ driver: driverName })
+  });
+  loadGatewayStatus();
+}
+
+async function simulateFault() {
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  const res = await fetch("/api/relay-gateway/simulate-fault", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify({})
+  });
+  const data = await res.json();
+  alert(data.message);
+  loadGatewayStatus();
+}
+
+document.addEventListener("DOMContentLoaded", loadGatewayStatus);
+</script>
+{% endblock %}

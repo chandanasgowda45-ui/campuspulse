@@ -1,6 +1,15 @@
 import re
+import sqlite3
+import datetime
 from pathlib import Path
 from threading import Lock
+
+# Register explicit sqlite3 datetime/date adapters and converters (Python 3.12+ clean compatibility)
+sqlite3.register_adapter(datetime.datetime, lambda d: d.isoformat(" "))
+sqlite3.register_adapter(datetime.date, lambda d: d.isoformat())
+sqlite3.register_converter("timestamp", lambda b: datetime.datetime.fromisoformat(b.decode()))
+sqlite3.register_converter("datetime", lambda b: datetime.datetime.fromisoformat(b.decode()))
+sqlite3.register_converter("date", lambda b: datetime.date.fromisoformat(b.decode()))
 
 from flask import g, current_app
 from sqlalchemy import create_engine, inspect, text
@@ -227,6 +236,67 @@ def write_audit_log(db, action, room_id=None, old_value=None,
 def init_db():
     engine = get_engine()
     metadata.create_all(engine)
+
+    # Additive tables for Pilot Mode & Relay Gateway
+    with engine.begin() as connection:
+        connection.exec_driver_sql("""
+            CREATE TABLE IF NOT EXISTS room_device_profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                room_id INTEGER UNIQUE NOT NULL,
+                fans_count INTEGER NOT NULL DEFAULT 2,
+                fan_watts FLOAT NOT NULL DEFAULT 75.0,
+                lights_count INTEGER NOT NULL DEFAULT 4,
+                light_watts FLOAT NOT NULL DEFAULT 20.0,
+                projectors_count INTEGER NOT NULL DEFAULT 1,
+                projector_watts FLOAT NOT NULL DEFAULT 250.0,
+                standby_watts FLOAT NOT NULL DEFAULT 50.0,
+                source VARCHAR(32) NOT NULL DEFAULT 'pilot',
+                updated_at DATETIME,
+                FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE
+            )
+        """)
+        connection.exec_driver_sql("""
+            CREATE TABLE IF NOT EXISTS pilot_observations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                room_id INTEGER NOT NULL,
+                observed_date VARCHAR(16) NOT NULL,
+                idle_minutes FLOAT NOT NULL,
+                with_system BOOLEAN NOT NULL DEFAULT 1,
+                source VARCHAR(32) NOT NULL DEFAULT 'pilot',
+                notes TEXT,
+                created_at DATETIME,
+                FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE
+            )
+        """)
+        connection.exec_driver_sql("""
+            CREATE TABLE IF NOT EXISTS accuracy_spot_checks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                room_id INTEGER NOT NULL,
+                timestamp DATETIME NOT NULL,
+                system_state VARCHAR(16) NOT NULL,
+                actual_state VARCHAR(16) NOT NULL,
+                is_wrongful_cutoff BOOLEAN NOT NULL DEFAULT 0,
+                source VARCHAR(32) NOT NULL DEFAULT 'pilot',
+                username VARCHAR(128),
+                FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE
+            )
+        """)
+        connection.exec_driver_sql("""
+            CREATE TABLE IF NOT EXISTS relay_command_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp DATETIME NOT NULL,
+                room_id INTEGER,
+                device VARCHAR(32) NOT NULL,
+                requested_state VARCHAR(16) NOT NULL,
+                driver VARCHAR(32) NOT NULL,
+                status VARCHAR(32) NOT NULL,
+                latency_ms FLOAT NOT NULL DEFAULT 0.0,
+                retry_count INTEGER NOT NULL DEFAULT 0,
+                error_details TEXT,
+                FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE SET NULL
+            )
+        """)
+
     inspector = inspect(engine)
     if "energy_readings" in inspector.get_table_names():
         columns = {column["name"] for column in inspector.get_columns("energy_readings")}

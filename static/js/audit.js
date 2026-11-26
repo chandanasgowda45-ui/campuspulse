@@ -30,6 +30,19 @@
     }
   }
 
+  async function loadSummary() {
+    try {
+      const summary = await CP.fetchJson('/api/audit/summary');
+      document.getElementById('auditSavedKwh').textContent = `${summary.energy_saved_kwh.toFixed(2)} kWh`;
+      document.getElementById('auditCostSaved').textContent = `₹${summary.cost_saved_rs.toFixed(2)} avoided`;
+      document.getElementById('auditCo2Avoided').textContent = `${summary.co2_avoided_kg.toFixed(2)} kg`;
+      document.getElementById('auditAutoCutoffs').textContent = summary.auto_cutoffs;
+      document.getElementById('auditManualOverrides').textContent = summary.manual_overrides;
+    } catch (e) {
+      // quiet fallback
+    }
+  }
+
   let timer = null;
   ['auditRoom','auditAction','auditSince','auditLimit'].forEach(id => {
     document.getElementById(id).addEventListener(id === 'auditLimit' ? 'change' : 'input', () => {
@@ -38,5 +51,7 @@
     });
   });
   await refresh();
+  await loadSummary();
   setInterval(refresh, 10000);
+  setInterval(loadSummary, 10000);
 })();

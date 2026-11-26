@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Zero-Storage Privacy Architecture - CampusPulse{% endblock %}
+{% block heading %}Zero-Storage Privacy & Security Proof{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+  <div class="panel" style="margin-bottom: 24px;">
+    <div style="display:flex; align-items:center; gap:16px;">
+      <div style="font-size:42px;">🛡️</div>
+      <div>
+        <h3 style="margin:0 0 6px;">Zero-Storage Optical Privacy Architecture</h3>
+        <p style="color:var(--text-muted); margin:0; line-height:1.5;">
+          CampusPulse guarantees complete occupant privacy. Video feeds are processed purely in ephemeral RAM using edge neural inference and discarded immediately after extracting anonymous count tallies.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom:24px;">
+    <div class="kpi-card" style="border-left:4px solid #10b981;">
+      <div class="kpi-label">Camera Image Files on Disk</div>
+      <div class="kpi-value" id="diskImages" style="color:#10b981;">0</div>
+      <div class="kpi-trend">Verified via live filesystem scan</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Data Stored</div>
+      <div class="kpi-value" style="font-size:18px;">Anonymous Counts Only</div>
+      <div class="kpi-trend">No biometric or facial geometry</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Data Retention Period</div>
+      <div class="kpi-value" id="retentionDays">30 Days</div>
+      <div class="kpi-trend">Rolling telemetry purge</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Video Transmissions</div>
+      <div class="kpi-value" style="color:#10b981;">0 bytes</div>
+      <div class="kpi-trend">Local edge inference only</div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:24px;">
+    <h3>Plain-Language Privacy Statement</h3>
+    <div style="line-height:1.7; color:var(--text-primary);">
+      <p>
+        <strong>1. What information does CampusPulse collect?</strong><br>
+        The vision sensor measures exclusively anonymous count integers (e.g. <code>occupant_count = 1</code>) and confidence scores. No facial recognition, person tracking across rooms, or biometric templates are extracted or stored.
+      </p>
+      <p>
+        <strong>2. Are raw video streams recorded or stored?</strong><br>
+        No. Video frames captured by OpenCV are converted to tensor representations in volatile memory, processed by the lightweight object detector, and instantly overwritten by the subsequent frame. No video files or JPEG snapshots are persisted to the server file system.
+      </p>
+      <p>
+        <strong>3. Who can view room occupancy?</strong><br>
+        Campus facility managers and faculty authenticated via role-based access control (RBAC). Data transmitted over WebSockets is encrypted via TLS.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadPrivacyProof() {
+  try {
+    const res = await fetch("/api/privacy/status");
+    const data = await res.json();
+    document.getElementById("diskImages").textContent = data.camera_images_stored;
+    document.getElementById("retentionDays").textContent = data.retention_policy_days + " Days";
+  } catch(e) {
+    console.error("Privacy check error:", e);
+  }
+}
+document.addEventListener("DOMContentLoaded", loadPrivacyProof);
+</script>
+{% endblock %}

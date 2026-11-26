@@ -194,6 +194,52 @@ Table("engine_readings", metadata,
       Column("present", Boolean, nullable=False),
       Column("loads_on", Boolean, nullable=False))
 
+Table("room_device_profiles", metadata,
+      Column("id", Integer, primary_key=True),
+      Column("room_id", Integer, ForeignKey("rooms.id", ondelete="CASCADE"), unique=True, nullable=False),
+      Column("fans_count", Integer, nullable=False, default=2, server_default="2"),
+      Column("fan_watts", Float, nullable=False, default=75.0, server_default="75.0"),
+      Column("lights_count", Integer, nullable=False, default=4, server_default="4"),
+      Column("light_watts", Float, nullable=False, default=20.0, server_default="20.0"),
+      Column("projectors_count", Integer, nullable=False, default=1, server_default="1"),
+      Column("projector_watts", Float, nullable=False, default=250.0, server_default="250.0"),
+      Column("standby_watts", Float, nullable=False, default=50.0, server_default="50.0"),
+      Column("source", String(32), nullable=False, default="pilot", server_default="pilot"),
+      Column("updated_at", DateTime))
+
+Table("pilot_observations", metadata,
+      Column("id", Integer, primary_key=True),
+      Column("room_id", Integer, ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False),
+      Column("observed_date", String(16), nullable=False),
+      Column("idle_minutes", Float, nullable=False),
+      Column("with_system", Boolean, nullable=False, default=True),
+      Column("source", String(32), nullable=False, default="pilot", server_default="pilot"),
+      Column("notes", Text),
+      Column("created_at", DateTime))
+
+Table("accuracy_spot_checks", metadata,
+      Column("id", Integer, primary_key=True),
+      Column("room_id", Integer, ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False),
+      Column("timestamp", DateTime, nullable=False),
+      Column("system_state", String(16), nullable=False),
+      Column("actual_state", String(16), nullable=False),
+      Column("is_wrongful_cutoff", Boolean, nullable=False, default=False),
+      Column("source", String(32), nullable=False, default="pilot", server_default="pilot"),
+      Column("username", String(128)))
+
+Table("relay_command_log", metadata,
+      Column("id", Integer, primary_key=True),
+      Column("timestamp", DateTime, nullable=False),
+      Column("room_id", Integer, ForeignKey("rooms.id", ondelete="SET NULL")),
+      Column("device", String(32), nullable=False),
+      Column("requested_state", String(16), nullable=False),
+      Column("driver", String(32), nullable=False),
+      Column("status", String(32), nullable=False),
+      Column("latency_ms", Float, nullable=False, default=0.0),
+      Column("retry_count", Integer, nullable=False, default=0),
+      Column("error_details", Text))
+
+
 Index("idx_occupancy_readings_room_timestamp",
       metadata.tables["occupancy_readings"].c.room_id,
       metadata.tables["occupancy_readings"].c.timestamp)

@@ -16,15 +16,27 @@
     <nav class="primary-nav" aria-label="Primary navigation">
       <a href="/" class="{{ 'active' if request.path == '/' else '' }}"><span class="nav-icon">⌂</span><span>Dashboard</span></a>
       <a href="/rooms" class="{{ 'active' if request.path == '/rooms' else '' }}"><span class="nav-icon">▦</span><span>Rooms</span></a>
+      <a href="/rooms-3d" class="{{ 'active' if request.path == '/rooms-3d' else '' }}"><span class="nav-icon">⬡</span><span>3D View</span></a>
+      <a href="/whatif" class="{{ 'active' if request.path == '/whatif' else '' }}"><span class="nav-icon">⚡</span><span>What-If Simulator</span></a>
+      <a href="/timetable" class="{{ 'active' if request.path == '/timetable' else '' }}"><span class="nav-icon">📅</span><span>Timetable</span></a>
       <a href="/analytics" class="{{ 'active' if request.path == '/analytics' else '' }}"><span class="nav-icon">⌁</span><span>Analytics</span></a>
-      <a href="/ai-insights" class="{{ 'active' if request.path == '/ai-insights' else '' }}"><span class="nav-icon">✦</span><span>AI Insights</span></a>
+      <a href="/ai-insights" class="{{ 'active' if request.path == '/ai-insights' else '' }}"><span class="nav-icon">✦</span><span>AI Insights & Forecast</span></a>
+      <a href="/privacy" class="{{ 'active' if request.path == '/privacy' else '' }}"><span class="nav-icon">🔒</span><span>Privacy</span></a>
       <a href="/alerts" class="{{ 'active' if request.path == '/alerts' else '' }}"><span class="nav-icon">△</span><span>Alerts</span></a>
       <a href="/esg" class="{{ 'active' if request.path == '/esg' else '' }}"><span class="nav-icon">◫</span><span>ESG Reports</span></a>
+      {% if current_user.is_authenticated and current_user.role in ['admin', 'attender'] %}
+      <a href="/pilot" class="{{ 'active' if request.path == '/pilot' else '' }}"><span class="nav-icon">🔬</span><span>Pilot Mode</span></a>
+      {% endif %}
+      {% if current_user.is_authenticated and current_user.role == 'admin' %}
+      <a href="/relay-gateway" class="{{ 'active' if request.path == '/relay-gateway' else '' }}"><span class="nav-icon">🔌</span><span>Relay Gateway</span></a>
+      {% endif %}
       <a href="/audit" class="{{ 'active' if request.path == '/audit' else '' }}"><span class="nav-icon">≡</span><span>Audit</span></a>
       {% if current_user.is_authenticated and current_user.role == 'admin' %}
       <a href="/users" class="{{ 'active' if request.path == '/users' else '' }}"><span class="nav-icon">👥</span><span>Users</span></a>
       {% endif %}
       <a href="/system-health" class="{{ 'active' if request.path == '/system-health' else '' }}"><span class="nav-icon">♥</span><span>System Health</span></a>
+      <a href="/camera-test" class="{{ 'active' if request.path == '/camera-test' else '' }}"><span class="nav-icon">📹</span><span>Camera Test</span></a>
+      <a href="/about" class="{{ 'active' if request.path == '/about' else '' }}"><span class="nav-icon">ℹ</span><span>About</span></a>
       <a href="/settings" class="{{ 'active' if request.path == '/settings' else '' }}"><span class="nav-icon">⚙</span><span>Settings</span></a>
     </nav>
     <div class="sidebar-foot">
@@ -60,6 +72,9 @@
       <span class="notice-icon">i</span>
       <strong>Estimated data only.</strong> Simulation values are not utility measurements.
     </div>
+    {% if demo_data_active is defined and demo_data_active %}
+    <div style="position:fixed;bottom:16px;right:16px;z-index:9999;background:#f59e0b;color:#1a1a2e;padding:4px 14px;border-radius:12px;font-size:11px;font-weight:700;letter-spacing:0.5px;box-shadow:0 2px 8px rgba(0,0,0,0.3);">DEMO DATA</div>
+    {% endif %}
     <div id="connectionBanner" class="connection-banner" role="status" aria-live="polite" hidden>
       <span class="status-dot warning"></span>
       Live connection interrupted — polling for updates

@@ -26,7 +26,40 @@
   </article>
 </section>
 
+<!-- Tomorrow's Hour-of-Week Forecast & Anomaly Inspection Section -->
+<section class="panel" style="margin-top: 24px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+    <div>
+      <h3 style="margin:0 0 4px;">Tomorrow's Hourly Load Forecast & Statistical Anomaly Detection</h3>
+      <p style="color:var(--text-muted); margin:0; font-size:13px;" id="forecastMethodExplanation">
+        Calculates rolling hourly baseline consumption per room for tomorrow's weekday. Anomalies are triggered when recorded peak draw exceeds mean + 2 standard deviations.
+      </p>
+    </div>
+  </div>
+
+  <div id="anomalyBanner" style="display:none; padding:12px; border-radius:8px; background:rgba(239, 68, 68, 0.1); border:1px solid #ef4444; color:#b91c1c; margin-bottom:16px;">
+    <strong>⚠️ Anomaly Alert:</strong> <span id="anomalyBannerText"></span>
+  </div>
+
+  <div class="table-responsive">
+    <table class="data-table" style="width:100%; border-collapse:collapse;">
+      <thead>
+        <tr style="text-align:left; border-bottom:2px solid var(--border);">
+          <th style="padding:10px;">Room</th>
+          <th style="padding:10px;">Est. Idle Loss Tomorrow</th>
+          <th style="padding:10px;">Peak Hour Forecast</th>
+          <th style="padding:10px;">2σ Baseline Status</th>
+        </tr>
+      </thead>
+      <tbody id="insightsForecastBody">
+        <tr><td colspan="4" style="text-align:center; padding:16px;">Generating explainable hourly forecasts...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
 <section class="chat-panel panel">
+
   <div style="display:flex; flex-direction:column; height: 500px;">
     <div class="chat-header-bar" style="display:flex; justify-content:space-between; align-items:center; padding:10px 18px; border-bottom:1px solid var(--line); font-size:12px;">
       <div id="aiConnectionStatus" style="display:flex; align-items:center; gap:6px; color:var(--muted);">
@@ -49,12 +82,13 @@
   <aside class="chat-compose">
     <span class="eyebrow-label">Quick prompts</span>
     <div class="quick-chips">
+      <button class="quick-chip" type="button">Which rooms are occupied?</button>
+      <button class="quick-chip" type="button">How much energy did we save this week?</button>
+      <button class="quick-chip" type="button">Which room wastes the most energy?</button>
       <button class="quick-chip" type="button">How is R05 doing?</button>
       <button class="quick-chip" type="button">Which rooms are wasting power right now?</button>
       <button class="quick-chip" type="button">How much have we saved today?</button>
       <button class="quick-chip" type="button">Any warnings?</button>
-      <button class="quick-chip" type="button">Compare R01 and R02</button>
-      <button class="quick-chip" type="button">Forecast for R04</button>
     </div>
     <form id="assistantChatForm">
       <label class="field" for="assistantQuestion">
@@ -66,4 +100,41 @@
   </aside>
 </section>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/ai.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/ai.js') }}"></script>
+<script>
+async function loadForecastInsights() {
+  try {
+    const res = await fetch("/api/insights/forecast");
+    const data = await res.json();
+    const tbody = document.getElementById("insightsForecastBody");
+    if (data.anomalies && data.anomalies.length > 0) {
+      const banner = document.getElementById("anomalyBanner");
+      banner.style.display = "block";
+      document.getElementById("anomalyBannerText").textContent = data.anomalies.map(a => `${a.room_code}: ${a.message}`).join("; ");
+    }
+    if (data.forecasts) {
+      tbody.innerHTML = data.forecasts.map(f => {
+        const peakH = f.predicted_hours.reduce((max, h) => h.predicted_idle_kwh > max.predicted_idle_kwh ? h : max, f.predicted_hours[0]);
+        return `
+          <tr style="border-bottom:1px solid var(--border);">
+            <td style="padding:10px;"><strong>${f.room_code}</strong> (${f.room_name})</td>
+            <td style="padding:10px;">${f.total_predicted_idle_kwh} kWh</td>
+            <td style="padding:10px;">${peakH.hour} (${peakH.predicted_idle_kwh} kWh)</td>
+            <td style="padding:10px;">
+              ${f.anomaly_detected 
+                ? '<span style="color:#ef4444; font-weight:600;">⚠️ >2σ Anomaly Peak</span>' 
+                : '<span style="color:#10b981;">✓ Within Normal Bounds</span>'}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+  } catch(e) {
+    console.error("Forecast load error:", e);
+  }
+}
+document.addEventListener("DOMContentLoaded", loadForecastInsights);
+</script>
+{% endblock %}
+

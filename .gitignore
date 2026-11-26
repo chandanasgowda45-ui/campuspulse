@@ -15,3 +15,8 @@ data/reports/*
 .vscode/settings.json
 
 campuspulse-test.db
+*.db.backup_*
+*.log
+app_stdout.log
+app_stderr.log
+

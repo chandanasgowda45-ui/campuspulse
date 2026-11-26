@@ -361,7 +361,10 @@ def test_socket_rejects_unauthenticated_connect():
 
 def test_assistant_chat_no_key_fallback(monkeypatch):
     client = authenticated_client()
-    assistant_module.assistant_client.api_key = ""
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(assistant_module.assistant_client, "is_configured", lambda: False)
+    monkeypatch.setattr(assistant_module.assistant_client, "api_key", None)
     response = client.post("/api/assistant/chat",
                            json={"question": "What rooms are active?"})
     assert response.status_code == 200
@@ -508,3 +511,309 @@ def test_logout_csrf_form_and_session_cleared():
     with client.session_transaction() as sess:
         assert "_user_id" not in sess
         assert "_csrf_token" not in sess
+
+
+def test_camera_status_and_preview_endpoints():
+    ensure_role_user("cam_test_admin", "password123", "admin")
+    client = authenticated_client("cam_test_admin", "password123")
+
+    # Camera status
+    status_res = client.get("/api/camera/status")
+    assert status_res.status_code == 200
+    status_data = status_res.get_json()
+    assert "mode" in status_data
+    assert "camera_open" in status_data
+    assert "last_people_count" in status_data
+
+    # Snapshot endpoint
+    snap_res = client.get("/api/camera/snapshot.jpg")
+    assert snap_res.status_code == 200
+    assert snap_res.content_type == "image/jpeg"
+    assert snap_res.data[:2] == b"\xff\xd8"  # Valid JPEG marker
+
+    # Stream endpoint
+    stream_res = client.get("/api/camera/stream")
+    assert stream_res.status_code == 200
+    assert "multipart/x-mixed-replace" in stream_res.content_type
+    chunk = next(stream_res.response)
+    assert b"--frame" in chunk
+    assert b"\xff\xd8" in chunk
+
+    # Audit summary endpoint
+    summary_res = client.get("/api/audit/summary")
+    assert summary_res.status_code == 200
+    summary_data = summary_res.get_json()
+    assert "energy_saved_kwh" in summary_data
+    assert "co2_avoided_kg" in summary_data
+    assert "auto_cutoffs" in summary_data
+    assert "manual_overrides" in summary_data
+
+    # Attender role can toggle relay
+    ensure_role_user("attender-user", "attender-pass", "attender")
+    attender = authenticated_client("attender-user", "attender-pass")
+    att_res = attender.post("/api/rooms/R01/relay", json={"state": "OFF"})
+    assert att_res.status_code == 200
+
+
+def test_rooms_3d_requires_auth_and_renders():
+    # 1. Unauthenticated redirects to login
+    client = app.test_client()
+    res = client.get("/rooms-3d")
+    assert res.status_code == 302
+    assert "/login" in res.headers["Location"]
+
+    # 2. Authenticated user can view 3D page
+    auth_client = authenticated_client()
+    res_auth = auth_client.get("/rooms-3d")
+    assert res_auth.status_code == 200
+    assert b"3D Classroom View" in res_auth.data
+    assert b"threeCanvasContainer" in res_auth.data
+    assert b"pipCamera" in res_auth.data
+
+
+def test_software_virtual_relay_cutoff_and_overrides():
+    # Test 1: Vacancy delay triggers AUTO_CUT / OFF for all devices
+    snapshot_empty = {
+        "occupied": False,
+        "occupant_count": 0,
+        "scheduled": False,
+        "confidence": 1.0,
+        "operating_status": "STANDBY"
+    }
+    decision_cut = decide(snapshot_empty, previous_state="WARNING", vacancy_seconds=950, vacancy_threshold=600, warning_duration=300)
+    assert decision_cut["relay"] == "OFF"
+    assert decision_cut["state"] == "AUTO_CUT"
+
+    # Test 2: Person returns -> devices trigger ON automatically
+    snapshot_returned = {
+        "occupied": True,
+        "occupant_count": 5,
+        "scheduled": False,
+        "confidence": 1.0,
+        "operating_status": "ON"
+    }
+    decision_on = decide(snapshot_returned, previous_state="AUTO_CUT", vacancy_seconds=0)
+    assert decision_on["relay"] == "ON"
+    assert decision_on["state"] == "OCCUPIED"
+
+    # Test 3: Manual override lock-OFF is respected even if occupied
+    decision_locked_off = decide(snapshot_returned, previous_state="OCCUPIED", override="FORCE_OFF")
+    assert decision_locked_off["relay"] == "OFF" or decision_locked_off.get("override") == "FORCE_OFF"
+
+
+def test_demo_pages_auth_and_dashboard_elements():
+    # 1. Unauthenticated redirects to login on new pages
+    client = app.test_client()
+    for path in ["/welcome", "/about", "/docs/integration"]:
+        res = client.get(path)
+        assert res.status_code == 302
+        assert "/login" in res.headers["Location"]
+
+    # 2. Authenticated user can load welcome, about, and docs
+    auth_client = authenticated_client()
+    res_welcome = auth_client.get("/welcome")
+    assert res_welcome.status_code == 200
+    assert b"Smart Classroom Energy Monitor" in res_welcome.data
+
+    res_about = auth_client.get("/about")
+    assert res_about.status_code == 200
+    assert b"Fully software model, no IoT hardware" in res_about.data
+
+    res_docs = auth_client.get("/docs/integration")
+    assert res_docs.status_code == 200
+    assert b"/api/vision" in res_docs.data
+
+    # 3. Dashboard renders simulation start button and liquid gauge canvas
+    res_dash = auth_client.get("/")
+    assert res_dash.status_code == 200
+    assert b"startSimulation" in res_dash.data
+    assert b"liquidGaugeCanvas" in res_dash.data
+
+
+def test_seed_demo_idempotency_and_clear():
+    import sqlite3
+    import seed_demo
+    con = sqlite3.connect(":memory:")
+    # Create required schema
+    cur = con.cursor()
+    cur.execute("""CREATE TABLE rooms (id INTEGER PRIMARY KEY, room_code TEXT UNIQUE, name TEXT, capacity INTEGER,
+                   occupied BOOLEAN, operating_status TEXT, estimated_power_kw REAL, estimated_solar_kw REAL, data_source TEXT)""")
+    cur.execute("""CREATE TABLE occupancy_readings (id INTEGER PRIMARY KEY, room_id INTEGER, occupied BOOLEAN,
+                   occupant_count INTEGER, confidence REAL, timestamp TEXT)""")
+    cur.execute("""CREATE TABLE energy_readings (id INTEGER PRIMARY KEY, room_id INTEGER, power_kw REAL, estimated_kwh REAL,
+                   scheduled BOOLEAN, timestamp TEXT, lights_kwh REAL, fans_kwh REAL, projector_kwh REAL,
+                   lights_wasted_kwh REAL, fans_wasted_kwh REAL, projector_wasted_kwh REAL,
+                   lights_saved_kwh REAL, fans_saved_kwh REAL, projector_saved_kwh REAL)""")
+    cur.execute("""CREATE TABLE decision_events (id INTEGER PRIMARY KEY, room_id INTEGER, previous_state TEXT,
+                   state TEXT, relay_state TEXT, reason TEXT, created_at TEXT)""")
+    cur.execute("""CREATE TABLE audit_log (id INTEGER PRIMARY KEY, timestamp TEXT, action TEXT, room_id INTEGER,
+                   old_value TEXT, new_value TEXT, source TEXT, details TEXT, username TEXT)""")
+    cur.execute("""CREATE TABLE alerts (id INTEGER PRIMARY KEY, room_id INTEGER, severity TEXT, category TEXT,
+                   message TEXT, status TEXT, timestamp TEXT)""")
+    cur.execute("""CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, role TEXT, active BOOLEAN)""")
+
+    # First run seeds data
+    seed_demo.seed_demo_data(con)
+    count1 = cur.execute("SELECT COUNT(*) FROM energy_readings WHERE source='demo'").fetchone()[0]
+    assert count1 > 0
+
+    # Second run does not duplicate (idempotent)
+    seed_demo.seed_demo_data(con)
+    count2 = cur.execute("SELECT COUNT(*) FROM energy_readings WHERE source='demo'").fetchone()[0]
+    assert count1 == count2
+
+    # Clear demo data removes only demo rows
+    seed_demo.clear_demo_data(con)
+    count3 = cur.execute("SELECT COUNT(*) FROM energy_readings WHERE source='demo'").fetchone()[0]
+    assert count3 == 0
+
+
+def test_whatif_endpoint_returns_sensible_numbers():
+    client = authenticated_client()
+    res = client.get("/api/whatif?delay=10")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["delay_minutes"] == 10
+    assert "kwh_saved" in data
+    assert "rs_saved" in data
+    assert "wrongful_cutoffs" in data
+    assert len(data["curve"]) > 0
+
+
+def test_timetable_blocks_cutoff_during_scheduled_class():
+    snapshot = {
+        "occupied": False,
+        "scheduled": True,
+        "confidence": 1.0,
+    }
+    decision = decide(snapshot, previous_state="WARNING", vacancy_seconds=9999)
+    assert decision["relay"] == "ON"
+    assert "scheduled" in decision["reason"].lower()
+
+
+def test_anomaly_flag_and_forecast_endpoint():
+    client = authenticated_client()
+    res = client.get("/api/insights/forecast")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert "forecasts" in data
+    assert "method" in data
+    assert len(data["forecasts"]) > 0
+
+
+def test_privacy_counter_is_zero_and_no_images_saved():
+    client = authenticated_client()
+    res = client.get("/api/privacy/status")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["camera_images_stored"] == 0
+    assert "retention_policy_days" in data
+
+
+def test_new_pages_require_login():
+    unauth = app.test_client()
+    assert unauth.get("/whatif").status_code == 302
+    assert unauth.get("/timetable").status_code == 302
+    assert unauth.get("/privacy").status_code == 302
+
+
+def test_custom_404_error_page():
+    client = authenticated_client()
+    res = client.get("/non-existent-campus-page")
+    assert res.status_code == 404
+    assert b"404 - Page Not Found" in res.data
+
+
+def test_device_profile_overrides_defaults():
+    from routes.api import compute_room_power_kw
+    with app.app_context():
+        db = get_db()
+        room = db.execute("SELECT id FROM rooms WHERE room_code='R01'").fetchone()
+        # Insert custom pilot device profile with heavy fans (3x 100W)
+        db.execute("""
+            INSERT INTO room_device_profiles
+            (room_id, fans_count, fan_watts, lights_count, light_watts, projectors_count, projector_watts, standby_watts, source)
+            VALUES (?, 3, 100.0, 4, 20.0, 1, 250.0, 50.0, 'pilot')
+            ON CONFLICT(room_id) DO UPDATE SET
+                fans_count=3, fan_watts=100.0, source='pilot'
+        """, (room["id"],))
+        db.commit()
+
+        # Fans ON -> should reflect 50W standby + 300W fans = 350W = 0.350 kW
+        power = compute_room_power_kw({"fans": "ON", "lights": "OFF", "projector": "OFF"}, room_id=room["id"], db=db)
+        assert power == 0.350
+
+
+def test_accuracy_calculation():
+    client = authenticated_client()
+    # Post a TP check (system: OCCUPIED, actual: OCCUPIED)
+    res = client.post("/api/pilot/spot-checks", json={
+        "room_code": "R01",
+        "system_state": "OCCUPIED",
+        "actual_state": "OCCUPIED",
+        "is_wrongful_cutoff": False
+    })
+    assert res.status_code == 201
+
+    stats = client.get("/api/pilot/spot-checks").get_json()
+    assert stats["total_checks"] > 0
+    assert stats["accuracy_pct"] is not None
+    assert "precision_pct" in stats
+    assert "recall_pct" in stats
+    assert "wrongful_cutoffs_per_100_hrs" in stats
+
+
+def test_pilot_and_demo_data_stay_separate():
+    with app.app_context():
+        db = get_db()
+        # Verify source tags are discrete
+        obs_sources = [r[0] for r in db.execute("SELECT DISTINCT source FROM pilot_observations").fetchall()]
+        prof_sources = [r[0] for r in db.execute("SELECT DISTINCT source FROM room_device_profiles").fetchall()]
+        for s in obs_sources + prof_sources:
+            assert s in {"pilot", "default", "demo"}
+        # Ensure pilot observations are exclusively source='pilot'
+        count_pilot = db.execute("SELECT COUNT(*) FROM pilot_observations WHERE source='pilot'").fetchone()[0]
+        count_demo = db.execute("SELECT COUNT(*) FROM pilot_observations WHERE source='demo'").fetchone()[0]
+        assert count_demo == 0
+
+
+def test_command_retry_then_failsafe():
+    from services.relay_gateway import gateway
+    with app.app_context():
+        db = get_db()
+        room = db.execute("SELECT id, room_code FROM rooms WHERE room_code='R11'").fetchone()
+        gateway.set_active_driver("MockHardwareDriver")
+        gateway.mock_driver.force_failure = True
+        try:
+            result = gateway.dispatch_command(db, room["room_code"], room["id"], "fans", "OFF")
+            assert result["success"] is False
+            assert result["retries"] == 2  # Attempted 3 times (0, 1, 2 retries)
+            # Verify FAIL-SAFE audit entry and CRITICAL alert were created
+            audit = db.execute("SELECT * FROM audit_log WHERE action='relay_failsafe' ORDER BY id DESC LIMIT 1").fetchone()
+            assert audit is not None
+            assert audit["room_id"] == room["id"]
+        finally:
+            gateway.mock_driver.force_failure = False
+            gateway.set_active_driver("VirtualRelayDriver")
+
+
+def test_virtual_driver_keeps_current_behavior():
+    from services.relay_gateway import gateway
+    gateway.set_active_driver("VirtualRelayDriver")
+    res = gateway.driver.set_state("R01", "lights", "ON")
+    assert res["success"] is True
+    assert gateway.driver.get_state("R01", "lights") == "ON"
+    res_off = gateway.driver.set_state("R01", "lights", "OFF")
+    assert res_off["success"] is True
+    assert gateway.driver.get_state("R01", "lights") == "OFF"
+
+
+def test_pilot_and_gateway_pages_require_login():
+    unauth = app.test_client()
+    assert unauth.get("/pilot").status_code == 302
+    assert unauth.get("/relay-gateway").status_code == 302
+
+
+
+
+

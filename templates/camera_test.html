@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Camera & YOLO Diagnostics | CampusPulse{% endblock %}
+{% block heading %}Camera & Vision Diagnostic Test{% endblock %}
+
+{% block content %}
+<div class="panel" style="padding:20px;max-width:960px;margin:0 auto;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div>
+      <h2 style="font-size:18px;margin:0 0 4px;">Live Hardware Stream & Diagnostics</h2>
+      <p style="color:var(--muted);font-size:12px;margin:0;">Physical Webcam capture via DirectShow & YOLOv8-nano inference</p>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button class="primary-button" id="reconnectCameraBtn" type="button" style="font-size:12px;padding:6px 14px;">↻ Reconnect Camera</button>
+    </div>
+  </div>
+
+  <!-- Video Stream Window -->
+  <div id="videoContainer" style="position:relative;width:100%;min-height:360px;height:480px;background:#000;border-radius:10px;overflow:hidden;border:1px solid var(--border-color, rgba(255,255,255,0.15));display:flex;align-items:center;justify-content:center;">
+    <img id="cameraStreamImg" src="/api/camera/stream?t={{ range(100000, 999999) | random }}" alt="Live Camera Preview" style="width:100%;height:100%;min-width:320px;min-height:240px;object-fit:contain;display:block;">
+    <div id="fallbackNotice" style="display:none;position:absolute;top:10px;right:10px;background:rgba(239,68,68,0.9);color:#fff;padding:6px 12px;border-radius:6px;font-size:11px;font-weight:600;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,0.5);">
+      Stream fallback active (Snapshot Polling 500ms)
+    </div>
+    <div id="videoLoader" style="position:absolute;color:#94a3b8;font-size:13px;pointer-events:none;">
+      Connecting to video feed...
+    </div>
+  </div>
+
+  <!-- Status Bar & Metrics -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px;">
+    <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);padding:12px;border-radius:8px;">
+      <div style="font-size:11px;color:var(--muted);">Camera Connection</div>
+      <div id="statConnected" style="font-size:16px;font-weight:700;margin-top:4px;">Checking...</div>
+    </div>
+    <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);padding:12px;border-radius:8px;">
+      <div style="font-size:11px;color:var(--muted);">Mode / Backend</div>
+      <div id="statBackend" style="font-size:16px;font-weight:700;margin-top:4px;">—</div>
+    </div>
+    <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);padding:12px;border-radius:8px;">
+      <div style="font-size:11px;color:var(--muted);">Frames / FPS</div>
+      <div id="statFrames" style="font-size:16px;font-weight:700;margin-top:4px;">—</div>
+    </div>
+    <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);padding:12px;border-radius:8px;">
+      <div style="font-size:11px;color:var(--muted);">YOLO Person Count</div>
+      <div id="statPeople" style="font-size:16px;font-weight:700;margin-top:4px;color:#38bdf8;">—</div>
+    </div>
+  </div>
+
+  <!-- Raw Status JSON Display -->
+  <div style="margin-top:16px;">
+    <label style="font-size:12px;color:var(--muted);font-weight:600;display:block;margin-bottom:6px;">Status JSON (Auto-refreshes every 2s):</label>
+    <pre id="rawStatusJson" style="background:#090d16;border:1px solid rgba(255,255,255,0.1);padding:12px;border-radius:8px;font-size:12px;color:#38bdf8;overflow-x:auto;max-height:160px;margin:0;">Fetching status...</pre>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const streamImg = document.getElementById('cameraStreamImg');
+  const fallbackNotice = document.getElementById('fallbackNotice');
+  const videoLoader = document.getElementById('videoLoader');
+  const reconnectBtn = document.getElementById('reconnectCameraBtn');
+  
+  let isPolling = false;
+  let pollInterval = null;
+  let lastFrameReceived = Date.now();
+  let stallCheckInterval = null;
+
+  function hideLoader() {
+    if (videoLoader) videoLoader.style.display = 'none';
+  }
+
+  // Switch to snapshot polling if stream fails or stalls
+  function startSnapshotPolling(reason) {
+    if (isPolling) return;
+    isPolling = true;
+    hideLoader();
+    if (fallbackNotice) {
+      fallbackNotice.style.display = 'block';
+      fallbackNotice.innerText = `Stream fallback: ${reason} (Snapshot polling 500ms)`;
+    }
+    console.warn(`[Camera] Switched to snapshot polling: ${reason}`);
+
+    // Preload snapshots to prevent blank flicker
+    const imgBuffer = new Image();
+    imgBuffer.onload = function() {
+      streamImg.src = imgBuffer.src;
+      lastFrameReceived = Date.now();
+    };
+
+    pollInterval = setInterval(() => {
+      if (document.hidden) return;
+      imgBuffer.src = '/api/camera/snapshot.jpg?t=' + Date.now();
+    }, 500);
+  }
+
+  // Handle stream image load
+  streamImg.onload = function() {
+    hideLoader();
+    lastFrameReceived = Date.now();
+  };
+
+  // Handle stream image error
+  streamImg.onerror = function() {
+    startSnapshotPolling("multipart stream connection error");
+  };
+
+  // 3-second Stall Detector: if no load event in 3 seconds, fallback to snapshot polling
+  stallCheckInterval = setInterval(() => {
+    if (isPolling) return;
+    if (Date.now() - lastFrameReceived > 3000) {
+      startSnapshotPolling("stream stalled for > 3 seconds");
+    }
+  }, 1000);
+
+  // Reconnect Button
+  if (reconnectBtn) {
+    reconnectBtn.addEventListener('click', async () => {
+      try {
+        reconnectBtn.disabled = true;
+        reconnectBtn.innerText = 'Reconnecting...';
+        const res = await fetch('/api/camera/reconnect', {
+          method: 'POST',
+          headers: {
+            'X-CSRF-Token': '{{ csrf_token() }}'
+          }
+        });
+        await res.json();
+        setTimeout(() => {
+          reconnectBtn.disabled = false;
+          reconnectBtn.innerText = '↻ Reconnect Camera';
+          if (isPolling) {
+            clearInterval(pollInterval);
+            isPolling = false;
+            if (fallbackNotice) fallbackNotice.style.display = 'none';
+          }
+          lastFrameReceived = Date.now();
+          streamImg.src = '/api/camera/stream?t=' + Date.now();
+          fetchStatus();
+        }, 1500);
+      } catch (e) {
+        reconnectBtn.disabled = false;
+        reconnectBtn.innerText = '↻ Reconnect Camera';
+      }
+    });
+  }
+
+  // Fetch /api/camera/status
+  async function fetchStatus() {
+    if (document.hidden) return;
+    try {
+      const res = await fetch('/api/camera/status');
+      if (!res.ok) return;
+      const data = await res.json();
+      
+      const statConn = document.getElementById('statConnected');
+      const statBack = document.getElementById('statBackend');
+      const statFr = document.getElementById('statFrames');
+      const statPeo = document.getElementById('statPeople');
+      const rawEl = document.getElementById('rawStatusJson');
+
+      if (statConn) {
+        statConn.innerHTML = data.connected
+          ? '<span style="color:#34d399">● Connected (Live)</span>'
+          : '<span style="color:#f87171">● Disconnected (Simulated)</span>';
+      }
+      if (statBack) {
+        statBack.innerText = `${data.mode.toUpperCase()} / ${data.backend || 'None'}`;
+      }
+      if (statFr) {
+        statFr.innerText = `${data.frames_captured || 0} frames (${data.fps || 0} fps)`;
+      }
+      if (statPeo) {
+        statPeo.innerText = `${data.people_count !== undefined ? data.people_count : 0} detected`;
+      }
+      if (rawEl) {
+        rawEl.innerText = JSON.stringify(data, null, 2);
+      }
+    } catch (e) {
+      console.warn("Status fetch failed:", e);
+    }
+  }
+
+  fetchStatus();
+  setInterval(fetchStatus, 2000);
+})();
+</script>
+{% endblock %}

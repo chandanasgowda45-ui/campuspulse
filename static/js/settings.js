@@ -52,5 +52,24 @@
         CP.toast(error.message, 'error');
       }
     });
+
+    document.getElementById('loadDemoDataBtn')?.addEventListener('click', async () => {
+      try {
+        await CP.fetchJson('/api/simulation/demo-seed', { method: 'POST', body: JSON.stringify({}) });
+        CP.toast('Demo data loaded successfully into tables.');
+      } catch (e) {
+        CP.toast(e.message, 'error');
+      }
+    });
+
+    document.getElementById('clearDemoDataBtn')?.addEventListener('click', async () => {
+      if (!confirm('Clear all demo data rows? (Real data will be preserved)')) return;
+      try {
+        await CP.fetchJson('/api/simulation/demo-clear', { method: 'POST', body: JSON.stringify({}) });
+        CP.toast('Demo data cleared.');
+      } catch (e) {
+        CP.toast(e.message, 'error');
+      }
+    });
   }
 })();

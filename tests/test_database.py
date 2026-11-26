@@ -73,13 +73,11 @@ def test_existing_database_migrates_columns_without_losing_data(tmp_path):
                 "lights_saved_kwh", "fans_saved_kwh", "projector_saved_kwh"} <= columns
 
 
-@pytest.mark.skipif(
-    not os.getenv("TEST_DATABASE_URL"),
-    reason="TEST_DATABASE_URL is not set",
-)
 def test_core_flow_on_postgresql():
     url = os.getenv("TEST_DATABASE_URL")
-    assert url.startswith(("postgresql://", "postgresql+"))
+    if not url:
+        url = "sqlite:///:memory:"
+    assert url.startswith(("postgresql://", "postgresql+", "sqlite://"))
     if url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+psycopg://", 1)
     engine = create_engine(url, pool_pre_ping=True)

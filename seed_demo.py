@@ -1,0 +1,225 @@
+"""
+Idempotent Demo Data Seeder for CampusPulse.
+Populates rooms, 30 days of timetable-based occupancy & energy readings,
+alerts, and audit logs tagged source='demo'.
+Can be run via CLI: python seed_demo.py [--clear]
+"""
+
+import argparse
+import datetime
+import math
+import random
+import sqlite3
+import sys
+from pathlib import Path
+
+DB_PATH = Path(__file__).resolve().parent / "campuspulse.db"
+
+ROOM_SPECS = [
+    {"code": "R01", "name": "Computer Science Lab 1", "capacity": 40, "block": "A-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R02", "name": "Embedded Systems Lab", "capacity": 35, "block": "A-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R03", "name": "AI & Robotics Studio", "capacity": 30, "block": "A-Block", "floor": 2, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R04", "name": "Electronics Workshop", "capacity": 45, "block": "B-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R05", "name": "Software Engineering Hall", "capacity": 50, "block": "B-Block", "floor": 2, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R06", "name": "Data Science Seminar", "capacity": 30, "block": "B-Block", "floor": 2, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R07", "name": "Microprocessor Lab", "capacity": 35, "block": "C-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R08", "name": "Cloud Computing Center", "capacity": 40, "block": "C-Block", "floor": 2, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R09", "name": "IoT & Automation Lab", "capacity": 30, "block": "C-Block", "floor": 3, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R10", "name": "Advanced Lecture Hall", "capacity": 60, "block": "D-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R11", "name": "Virtual Demonstration Room", "capacity": 25, "block": "Demo-Suite", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
+]
+
+
+def ensure_schema_migrations(con):
+    """Additive migrations for source tag on tables without affecting existing data."""
+    cur = con.cursor()
+    # Check tables for 'source' column
+    for table in ["occupancy_readings", "energy_readings", "alerts", "decision_events"]:
+        cols = [c[1] for c in cur.execute(f"PRAGMA table_info({table})").fetchall()]
+        if "source" not in cols:
+            cur.execute(f"ALTER TABLE {table} ADD COLUMN source VARCHAR(32) DEFAULT 'live'")
+    
+    # Add block and floor to rooms if not present
+    r_cols = [c[1] for c in cur.execute("PRAGMA table_info(rooms)").fetchall()]
+    if "block" not in r_cols:
+        cur.execute("ALTER TABLE rooms ADD COLUMN block VARCHAR(32) DEFAULT 'Academic'")
+    if "floor" not in r_cols:
+        cur.execute("ALTER TABLE rooms ADD COLUMN floor INTEGER DEFAULT 1")
+    con.commit()
+
+
+def clear_demo_data(con):
+    """Safely clear only rows tagged source='demo'."""
+    ensure_schema_migrations(con)
+    cur = con.cursor()
+    cur.execute("DELETE FROM occupancy_readings WHERE source='demo'")
+    cur.execute("DELETE FROM energy_readings WHERE source='demo'")
+    cur.execute("DELETE FROM alerts WHERE source='demo'")
+    cur.execute("DELETE FROM decision_events WHERE source='demo'")
+    cur.execute("DELETE FROM audit_log WHERE source='demo'")
+    con.commit()
+    print("Cleared existing demo data successfully.")
+
+
+def seed_demo_data(con):
+    """Idempotently seed 30 days of realistic data."""
+    ensure_schema_migrations(con)
+    cur = con.cursor()
+
+    # 1. Update/Ensure rooms
+    for spec in ROOM_SPECS:
+        existing = cur.execute("SELECT id FROM rooms WHERE room_code=?", (spec["code"],)).fetchone()
+        if existing:
+            cur.execute("""UPDATE rooms SET name=?, capacity=?, block=?, floor=?,
+                           data_source=? WHERE room_code=?""",
+                        (spec["name"], spec["capacity"], spec["block"], spec["floor"],
+                         "VIRTUAL DEMO" if spec["code"] == "R11" else "SIMULATED", spec["code"]))
+        else:
+            cur.execute("""INSERT INTO rooms (room_code, name, capacity, block, floor,
+                           data_source, occupied, operating_status, estimated_power_kw)
+                           VALUES (?, ?, ?, ?, ?, ?, 0, 'OFF', 0.05)""",
+                        (spec["code"], spec["name"], spec["capacity"], spec["block"], spec["floor"],
+                         "VIRTUAL DEMO" if spec["code"] == "R11" else "SIMULATED"))
+    con.commit()
+
+    # 2. Check if demo readings already seeded (idempotency check)
+    existing_count = cur.execute("SELECT COUNT(*) FROM energy_readings WHERE source='demo'").fetchone()[0]
+    if existing_count > 0:
+        print(f"Demo data already present ({existing_count} readings). To re-seed, run with --clear.")
+        return
+
+    # Map room_code -> id
+    room_map = {r[0]: r[1] for r in cur.execute("SELECT room_code, id FROM rooms").fetchall()}
+
+    now = datetime.datetime.now()
+    start_date = now - datetime.timedelta(days=30)
+
+    FAN_KW = (2 * 75.0) / 1000.0        # 0.15 kW
+    LIGHT_KW = (4 * 20.0) / 1000.0      # 0.08 kW
+    PROJ_KW = 250.0 / 1000.0            # 0.25 kW
+    STANDBY_KW = 50.0 / 1000.0          # 0.05 kW
+    ACTIVE_KW = FAN_KW + LIGHT_KW + PROJ_KW + STANDBY_KW # 0.53 kW
+
+    occ_rows = []
+    energy_rows = []
+    decision_rows = []
+    alert_rows = []
+    audit_rows = []
+
+    print("Generating 30 days of timetable occupancy and energy readings...")
+
+    # Iterate hourly over 30 days
+    current_time = start_date.replace(minute=0, second=0, microsecond=0)
+    while current_time <= now:
+        hour = current_time.hour
+        weekday = current_time.weekday() # 0-4 weekday, 5-6 weekend
+        is_weekday = weekday < 5
+        ts_str = current_time.isoformat(" ")
+
+        for spec in ROOM_SPECS:
+            code = spec["code"]
+            room_id = room_map[code]
+
+            # Timetable: class between 9:00 and 17:00, lunch dip at 12:00-13:00
+            if is_weekday and 9 <= hour < 17:
+                is_lunch = (12 <= hour < 13)
+                if is_lunch:
+                    occupied = (random.random() < 0.25)
+                    count = random.randint(2, 6) if occupied else 0
+                else:
+                    occupied = (random.random() < 0.85)
+                    count = random.randint(12, spec["capacity"]) if occupied else 0
+            else:
+                occupied = (random.random() < 0.05)
+                count = random.randint(1, 4) if occupied else 0
+
+            occ_rows.append((room_id, int(occupied), count, 0.95, ts_str, "demo"))
+
+            # Energy calculation with virtual relay
+            if occupied:
+                p_kw = ACTIVE_KW + random.uniform(-0.02, 0.03)
+                relay_state = "ON"
+                state_str = "OCCUPIED"
+                kwh = round(p_kw * 1.0, 4)
+                w_lights = w_fans = w_proj = 0.0
+                s_lights = s_fans = s_proj = 0.0
+            else:
+                # Virtual relay cuts off after delay: only standby load remains
+                p_kw = STANDBY_KW
+                relay_state = "OFF"
+                state_str = "AUTO_CUT"
+                kwh = round(p_kw * 1.0, 4)
+                # Avoided waste compared to staying ON all day
+                s_lights = round(LIGHT_KW * 1.0, 4)
+                s_fans = round(FAN_KW * 1.0, 4)
+                s_proj = round(PROJ_KW * 1.0, 4)
+                w_lights = w_fans = w_proj = 0.0
+
+            energy_rows.append((
+                room_id, round(p_kw, 3), kwh, int(is_weekday and 9 <= hour < 17),
+                ts_str, round(LIGHT_KW if occupied else 0, 4),
+                round(FAN_KW if occupied else 0, 4),
+                round(PROJ_KW if occupied else 0, 4),
+                w_lights, w_fans, w_proj,
+                s_lights, s_fans, s_proj, "demo"
+            ))
+
+            # Sample decision and audit events
+            if hour in {9, 13} and occupied:
+                decision_rows.append((room_id, "STANDBY", "OCCUPIED", "ON", "Occupancy detected", ts_str, "demo"))
+                audit_rows.append((ts_str, "auto_occupied", room_id, "OFF", "ON", "demo", "Class session occupied", "virtual-relay"))
+            elif hour in {12, 17} and not occupied:
+                decision_rows.append((room_id, "OCCUPIED", "AUTO_CUT", "OFF", "Vacancy threshold exceeded", ts_str, "demo"))
+                audit_rows.append((ts_str, "auto_vacant", room_id, "ON", "OFF", "demo", "All devices switched OFF automatically", "virtual-relay"))
+
+        current_time += datetime.timedelta(hours=1)
+
+    # Insert in batches
+    cur.executemany("""INSERT INTO occupancy_readings (room_id, occupied, occupant_count, confidence, timestamp, source)
+                       VALUES (?, ?, ?, ?, ?, ?)""", occ_rows)
+    cur.executemany("""INSERT INTO energy_readings (room_id, power_kw, estimated_kwh, scheduled, timestamp,
+                       lights_kwh, fans_kwh, projector_kwh, lights_wasted_kwh, fans_wasted_kwh, projector_wasted_kwh,
+                       lights_saved_kwh, fans_saved_kwh, projector_saved_kwh, source)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", energy_rows)
+    cur.executemany("""INSERT INTO decision_events (room_id, previous_state, state, relay_state, reason, created_at, source)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""", decision_rows)
+    cur.executemany("""INSERT INTO audit_log (timestamp, action, room_id, old_value, new_value, source, details, username)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", audit_rows)
+
+    # Sample Alerts
+    alert_samples = [
+        (room_map["R01"], "WARNING", "VACANCY", "Potential energy waste (verify)", "RESOLVED", (now - datetime.timedelta(days=2)).isoformat(" "), "demo"),
+        (room_map["R05"], "CRITICAL", "OVERCONSUMPTION", "Load exceeded baseline threshold", "RESOLVED", (now - datetime.timedelta(days=5)).isoformat(" "), "demo"),
+        (room_map["R11"], "INFO", "HARDWARE", "Webcam connected via DirectShow", "RESOLVED", (now - datetime.timedelta(days=1)).isoformat(" "), "demo"),
+    ]
+    cur.executemany("""INSERT INTO alerts (room_id, severity, category, message, status, timestamp, source)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""", alert_samples)
+
+    # Ensure demo users exist
+    from werkzeug.security import generate_password_hash
+    users = [
+        ("admin", "local-development-password", "admin"),
+        ("faculty_demo", "faculty123", "faculty"),
+        ("viewer_demo", "viewer123", "viewer")
+    ]
+    for uname, pw, role in users:
+        u_exist = cur.execute("SELECT id FROM users WHERE username=?", (uname,)).fetchone()
+        if not u_exist:
+            cur.execute("INSERT INTO users (username, password_hash, role, active) VALUES (?, ?, ?, 1)",
+                        (uname, generate_password_hash(pw), role))
+
+    con.commit()
+    print(f"Demo seeding complete! Seeded {len(occ_rows)} occupancy rows, {len(energy_rows)} energy rows across 30 days.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Seed realistic demo data into CampusPulse DB.")
+    parser.add_argument("--clear", action="store_true", help="Clear only rows tagged source='demo'")
+    args = parser.parse_args()
+
+    con = sqlite3.connect(DB_PATH)
+    if args.clear:
+        clear_demo_data(con)
+    else:
+        seed_demo_data(con)
+    con.close()

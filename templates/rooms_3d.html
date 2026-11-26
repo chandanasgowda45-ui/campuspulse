@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% block title %}3D Classroom View | CampusPulse{% endblock %}
+{% block heading %}3D Classroom View & Energy Digital Twin{% endblock %}
+
+{% block content %}
+<style>
+  .rooms3d-container {
+    position: relative;
+    width: 100%;
+    min-height: calc(100vh - 160px);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--surface, #121826);
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+    border-radius: 12px;
+    padding: 12px 18px;
+  }
+  .controls-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .viewport-wrapper {
+    position: relative;
+    width: 100%;
+    height: 640px;
+    background: #080d1a;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  #threeCanvasContainer {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .hud-overlay {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(14, 21, 37, 0.88);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    border-radius: 10px;
+    padding: 14px 18px;
+    color: #e2e8f0;
+    font-size: 13px;
+    pointer-events: none;
+    max-width: 320px;
+    z-index: 10;
+  }
+  .hud-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #38bdf8;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .hud-stat-row {
+    display: flex;
+    justify-content: space-between;
+    margin: 4px 0;
+    font-size: 13px;
+  }
+  .hud-badge {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .badge-occupied { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid #38bdf8; }
+  .badge-empty { background: rgba(148, 163, 184, 0.2); color: #94a3b8; border: 1px solid #64748b; }
+  .badge-on { background: rgba(52, 211, 153, 0.2); color: #34d399; border: 1px solid #34d399; }
+  .badge-off { background: rgba(248, 113, 113, 0.2); color: #f87171; border: 1px solid #f87171; }
+
+  /* Heatmap Legend */
+  .heatmap-legend {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    background: rgba(14, 21, 37, 0.9);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: #cbd5e1;
+    font-size: 11px;
+    z-index: 10;
+    display: none;
+  }
+  .heat-bar {
+    width: 140px;
+    height: 10px;
+    border-radius: 5px;
+    background: linear-gradient(to right, #0044ff, #00ffff, #00ff66, #ffff00, #ff0000);
+    margin: 6px 0;
+  }
+  .heat-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #94a3b8;
+  }
+  .heat-disclaimer {
+    font-size: 9px;
+    color: #64748b;
+    margin-top: 4px;
+    font-style: italic;
+  }
+
+  /* PiP Webcam Preview */
+  .pip-camera {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    width: 240px;
+    background: rgba(10, 15, 30, 0.92);
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    z-index: 20;
+    transition: all 0.2s ease;
+  }
+  .pip-camera.minimized {
+    width: auto;
+    height: auto;
+  }
+  .pip-header {
+    background: rgba(255, 255, 255, 0.05);
+    padding: 6px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: #94a3b8;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .pip-body {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #000;
+  }
+  .pip-body img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .pip-status {
+    padding: 4px 8px;
+    font-size: 10px;
+    color: #38bdf8;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0,0,0,0.5);
+  }
+  .toggle-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #e2e8f0;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .toggle-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
+  .toggle-btn.active {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #fff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+  }
+  .room-select {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #fff;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .room-select option {
+    background: #0f172a;
+    color: #fff;
+  }
+</style>
+
+<div class="rooms3d-container">
+  <div class="controls-bar">
+    <div class="controls-group">
+      <label for="roomSelect" style="font-size:13px;color:#94a3b8;font-weight:600;">View Mode:</label>
+      <select id="roomSelect" class="room-select" aria-label="Select Room to inspect">
+        <option value="OVERVIEW">Floorplan Overview (All 11 Rooms)</option>
+        {% for room in rooms %}
+        <option value="{{ room.room_code }}">{{ room.room_code }} - {{ room.room_name or room.room_code }}</option>
+        {% endfor %}
+      </select>
+
+      <button id="btnBackOverview" class="toggle-btn" style="display:none;" title="Return to whole campus floorplan">← Campus Overview</button>
+    </div>
+
+    <div class="controls-group">
+      <button id="btn3dStartSim" class="toggle-btn" style="background:rgba(56,189,248,0.2);border-color:#38bdf8;" title="Start real-time simulation">▶ Start Simulation</button>
+      <button id="btn3dStopSim" class="toggle-btn" style="display:none;background:rgba(239,68,68,0.2);border-color:#f87171;" title="Pause simulation">■ Stop Simulation</button>
+      <button id="btnToggleShowcase" class="toggle-btn" title="Rotate camera continuously in showcase mode">🎥 Showcase Mode</button>
+      <button id="btnToggleLowEffects" class="toggle-btn" title="Toggle Low Effects mode for lower battery and GPU usage">⚡ Low Effects</button>
+      <button id="btnToggleHeatmap" class="toggle-btn" title="Toggle Energy & Occupancy Heat Map">🔥 Heat Map</button>
+      <button id="btnToggleBlueprint" class="toggle-btn" title="Toggle 2D Blueprint Schematic">📐 2D Blueprint</button>
+      <button id="btnTogglePip" class="toggle-btn active" title="Toggle PiP Live CCTV Camera">📹 CCTV Feed</button>
+    </div>
+  </div>
+
+  <div class="viewport-wrapper" id="viewportWrapper">
+    <div id="threeCanvasContainer"></div>
+
+    <!-- HUD Overlay -->
+    <div class="hud-overlay" id="roomHud">
+      <div class="hud-title">
+        <span id="hudRoomCode">Overview</span>
+        <span id="hudOccupancyBadge" class="hud-badge badge-occupied">Active</span>
+      </div>
+      <div class="hud-stat-row">
+        <span style="color:#94a3b8;">Occupancy:</span>
+        <strong id="hudPeopleCount">0 people</strong>
+      </div>
+      <div class="hud-stat-row">
+        <span style="color:#94a3b8;">Power Load:</span>
+        <strong id="hudPowerKw">0.00 kW</strong>
+      </div>
+      <div class="hud-stat-row">
+        <span style="color:#94a3b8;">Relay Status:</span>
+        <span id="hudRelayBadge" class="hud-badge badge-on">ON</span>
+      </div>
+      <div class="hud-stat-row" style="font-size:11px;color:#64748b;margin-top:6px;">
+        <span>Controls: Drag to rotate | Scroll to zoom | Right-click to pan</span>
+      </div>
+    </div>
+
+    <!-- Heatmap Legend -->
+    <div class="heatmap-legend" id="heatmapLegend">
+      <strong>Power & Heat Intensity</strong>
+      <div class="heat-bar"></div>
+      <div class="heat-labels">
+        <span>0 kW (Idle)</span>
+        <span>0.5 kW</span>
+        <span>1.5+ kW (Max)</span>
+      </div>
+      <div class="heat-disclaimer">Heat map is an estimate from device power and occupancy</div>
+    </div>
+
+    <!-- PiP Webcam Stream Panel -->
+    <div class="pip-camera" id="pipCamera">
+      <div class="pip-header">
+        <span><strong>Live CCTV (R11 Demo)</strong></span>
+        <button id="pipCloseBtn" type="button" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;">✕</button>
+      </div>
+      <div class="pip-body">
+        <img id="pipStreamImg" src="/api/camera/stream" alt="Live CCTV Feed" onerror="this.onerror=null;this.src='/api/camera/snapshot.jpg';" />
+      </div>
+      <div class="pip-status">
+        <span id="pipCameraState">● Connected</span>
+        <span id="pipYoloCount">YOLO Count: --</span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Local Three.js + OrbitControls for offline and reliable loading -->
+<script src="{{ url_for('static', filename='vendor/three.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/OrbitControls.js') }}"></script>
+<script src="{{ url_for('static', filename='js/rooms3d.js') }}"></script>
+{% endblock %}

@@ -9,7 +9,21 @@
     document.getElementById('esgEnergy').textContent = `${CP.formatNumber(energy,3)} kWh`;
     document.getElementById('esgSaved').textContent = `${CP.formatNumber(saved,3)} kWh`;
     document.getElementById('esgCarbon').textContent = `${CP.formatNumber(carbon,3)} kg`;
+
+    // Check pilot data availability to adjust label
+    try {
+      const pilotRes = await CP.fetchJson('/api/pilot/summary');
+      const badge = document.getElementById('esgSourceBadge');
+      if (badge && pilotRes.has_pilot_data) {
+        badge.textContent = 'Measured (pilot)';
+        badge.style.color = '#10b981';
+        badge.style.fontWeight = 'bold';
+        const em = document.getElementById('esgEnergyMeta');
+        if (em) em.textContent = 'Calculated with measured pilot device profiles.';
+      }
+    } catch (_) {}
   } catch (error) {
     CP.toast(error.message, 'error');
   }
 })();
+

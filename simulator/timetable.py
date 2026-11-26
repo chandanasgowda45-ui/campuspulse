@@ -12,10 +12,42 @@ def _room_number(room_code):
     return int(digits) if digits else None
 
 
-def timetable_status(now, room_code, csv_path=None):
+def timetable_status(now, room_code, csv_path=None, prestart_minutes=5):
     room_number = _room_number(room_code)
     if room_number is None or now.weekday() >= 5:
         return False, False
+
+    # Check database timetable_entries first if available
+    try:
+        from database.db import get_db
+        db = get_db()
+        weekday = now.weekday()
+        current_time_str = now.strftime("%H:%M")
+        future_time_str = (now + timedelta(minutes=prestart_minutes)).strftime("%H:%M")
+        
+        # Query active entry for this room and weekday
+        entry = db.execute("""
+            SELECT t.start_time, t.end_time, t.course_name FROM timetable_entries t
+            JOIN rooms r ON r.id = t.room_id
+            WHERE r.room_code = :room AND t.weekday = :weekday
+              AND t.start_time <= :cur AND t.end_time > :cur
+        """, {"room": room_code, "weekday": weekday, "cur": current_time_str}).fetchone()
+        
+        if entry:
+            return True, False
+
+        # Check pre-start window
+        upcoming = db.execute("""
+            SELECT t.start_time FROM timetable_entries t
+            JOIN rooms r ON r.id = t.room_id
+            WHERE r.room_code = :room AND t.weekday = :weekday
+              AND t.start_time > :cur AND t.start_time <= :fut
+        """, {"room": room_code, "weekday": weekday, "cur": current_time_str, "fut": future_time_str}).fetchone()
+        if upcoming:
+            return False, True
+    except Exception:
+        pass
+
     path = Path(csv_path) if csv_path else TIMETABLE_PATH
     if not path.exists():
         return False, False
@@ -34,9 +66,10 @@ def timetable_status(now, room_code, csv_path=None):
             today_end = now.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
             if today_start <= now < today_end:
                 scheduled_now = True
-            if now <= today_start <= now + timedelta(minutes=10):
+            if now <= today_start <= now + timedelta(minutes=prestart_minutes):
                 next_soon = True
     return scheduled_now, next_soon
+
 
 
 def is_scheduled(now, room_code):

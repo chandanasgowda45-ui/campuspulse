@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}About the System | CampusPulse{% endblock %}
+{% block heading %}System Architecture & Operational Pipeline{% endblock %}
+
+{% block content %}
+<div class="panel" style="padding:28px;max-width:980px;margin:0 auto;">
+  <span class="eyebrow-label">Overview</span>
+  <h2 style="font-size:22px;margin:6px 0 12px;color:#38bdf8;">Smart Classroom Energy Monitor</h2>
+  <div style="font-size:14px;font-weight:600;padding:10px 16px;background:rgba(56,189,248,0.12);border:1px solid #38bdf8;border-radius:8px;color:#e2e8f0;margin-bottom:20px;">
+    Fully software model, no IoT hardware. A virtual relay layer controls devices dynamically, with real webcam person detection driving Room R11.
+  </div>
+
+  <h3 style="font-size:16px;margin:18px 0 8px;">The 6-Stage End-to-End Pipeline</h3>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px;">
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:14px;border-radius:8px;">
+      <strong style="color:#34d399;">1. CCTV / Webcam Capture</strong>
+      <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">Physical laptop or IP camera captures live frames (640x480) via OpenCV DirectShow without blocking application servers.</p>
+    </div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:14px;border-radius:8px;">
+      <strong style="color:#38bdf8;">2. YOLOv8-Nano Vision Inference</strong>
+      <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">Detects human occupants with bounding boxes in real time. Person counts are published directly to Room R11.</p>
+    </div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:14px;border-radius:8px;">
+      <strong style="color:#fbbf24;">3. Virtual Relay & Decision Engine</strong>
+      <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">Tracks room vacancy seconds vs timetable. Upon vacancy timeout, automatically trips software relays for fans, lights, and projectors to OFF.</p>
+    </div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:14px;border-radius:8px;">
+      <strong style="color:#f472b6;">4. Individual Device Wattage Simulation</strong>
+      <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">Computes precise power: 75W per fan, 20W per light, 250W per projector, and 50W base standby.</p>
+    </div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:14px;border-radius:8px;">
+      <strong style="color:#818cf8;">5. 3D Digital Twin & 2D Blueprint</strong>
+      <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">Three.js browser engine reflects active devices: spinning fans, light glow cones, and heat dissipation maps.</p>
+    </div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:14px;border-radius:8px;">
+      <strong style="color:#2dd4bf;">6. Audit Trail & ESG Reporting</strong>
+      <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">Calculates avoided kWh against always-on baseline, converting savings into Rupees (Rs 8/kWh) and CO2 avoided (0.71 kg/kWh).</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

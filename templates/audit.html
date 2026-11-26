@@ -2,9 +2,36 @@
 {% block title %}Audit | CampusPulse{% endblock %}
 {% block heading %}Audit Log{% endblock %}
 {% block content %}
+<section class="kpi-grid" id="auditMetricsGrid" style="margin-bottom:16px;">
+  <article class="kpi-card panel teal">
+    <span class="kpi-label">Energy Saved</span>
+    <strong id="auditSavedKwh">— kWh</strong>
+    <small id="auditCostSaved">₹— saved</small>
+  </article>
+  <article class="kpi-card panel amber">
+    <span class="kpi-label">Carbon Avoided</span>
+    <strong id="auditCo2Avoided">— kg</strong>
+    <small>@ 0.71 kg/kWh</small>
+  </article>
+  <article class="kpi-card panel red">
+    <span class="kpi-label">Auto Switch-offs</span>
+    <strong id="auditAutoCutoffs">—</strong>
+    <small>Vacant cutoffs</small>
+  </article>
+  <article class="kpi-card panel violet">
+    <span class="kpi-label">Manual Overrides</span>
+    <strong id="auditManualOverrides">—</strong>
+    <small>Operator actions</small>
+  </article>
+</section>
+
 <section class="table-panel panel">
-  <div class="table-toolbar">
+  <div class="table-toolbar" style="display:flex;justify-content:space-between;align-items:center;">
     <div><span class="eyebrow-label">Operator trace</span><h2 style="margin:3px 0 0;font-size:14px">Recorded actions</h2></div>
+    <div style="display:flex;gap:8px;">
+      <a class="secondary-button" href="/energy/daily-summary.csv" style="font-size:12px;padding:6px 12px;text-decoration:none;">Daily Summary (CSV)</a>
+      <a class="primary-button" href="/audit/export.csv" style="font-size:12px;padding:6px 14px;text-decoration:none;">Export Audit (CSV)</a>
+    </div>
   </div>
   <div class="filter-grid" style="padding:12px 14px;border-bottom:1px solid var(--line)">
     <div class="field"><label for="auditRoom">Room</label><input id="auditRoom" type="search" placeholder="R01 or room ID"></div>

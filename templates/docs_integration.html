@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Integration & Hardware API Specs | CampusPulse{% endblock %}
+{% block heading %}Hardware & Sensor Integration Guide{% endblock %}
+
+{% block content %}
+<div class="panel" style="padding:24px;max-width:980px;margin:0 auto;">
+  <span class="eyebrow-label">Ready for Physical Deployment</span>
+  <h2 style="font-size:20px;margin:6px 0 12px;">Connecting External Sensors, Relays & Cameras</h2>
+  <p style="color:var(--muted);font-size:13px;line-height:1.6;">
+    CampusPulse operates as a <strong>100% software virtual model</strong> by default. However, all internal tables and endpoints are built strictly around standard IoT and vision payloads so physical hardware can be plugged in immediately with zero core application modifications.
+  </p>
+
+  <hr style="border:0;border-top:1px solid var(--line);margin:20px 0;">
+
+  <h3 style="color:#38bdf8;font-size:15px;margin-bottom:8px;">1. CCTV Camera & YOLO Edge Stream Ingestion</h3>
+  <p style="font-size:12px;color:var(--muted);">Edge inference boxes (e.g., Jetson Nano, Raspberry Pi, IP CCTV camera RTSP stream) send periodic person detection counts:</p>
+  <pre style="background:#080d1a;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);font-size:12px;color:#a5f3fc;">
+POST /api/vision
+Content-Type: application/json
+Authorization: Session Cookie / Bearer Token
+
+{
+  "room": "R11",
+  "count": 4,
+  "confidence": 0.94,
+  "camera_ok": true
+}
+  </pre>
+
+  <h3 style="color:#38bdf8;font-size:15px;margin:24px 0 8px;">2. Smart Relay Controller & RelayDriver Gateway Interface</h3>
+  <p style="font-size:12px;color:var(--muted);">
+    CampusPulse dispatches switching commands through a modular driver interface (<code>RelayDriver</code>).
+    The system supports <code>VirtualRelayDriver</code> (default, zero hardware), <code>MockHardwareDriver</code> (simulated bus latency and fault injection), and production <code>HttpRelayDriver</code>.
+  </p>
+  <pre style="background:#080d1a;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);font-size:12px;color:#a5f3fc;">
+# Driver Interface Specification:
+class RelayDriver(ABC):
+    def set_state(self, room_code: str, device: str, state: str) -> dict:
+        """Returns {"success": True/False, "latency_ms": 24.5, "error": None}"""
+        pass
+
+    def get_state(self, room_code: str, device: str) -> str:
+        """Returns 'ON' or 'OFF'"""
+        pass
+
+# Gateway Retry & FAIL-SAFE Logic:
+# 1. On error, retries up to 3 times with 10ms exponential backoff.
+# 2. If 3 retries are exhausted, FAIL-SAFE activates:
+#    - Holds the last known safe device state (prevents brownout flicker).
+#    - Dispatches a CRITICAL alert to the alerts feed.
+#    - Records an immutable audit log entry (relay_failsafe).
+  </pre>
+
+
+  <h3 style="color:#38bdf8;font-size:15px;margin:24px 0 8px;">3. Direct Power Meter Pulse & Modbus RS485</h3>
+  <p style="font-size:12px;color:var(--muted);">Sub-meters report live power and active tariff usage directly to energy readings table:</p>
+  <pre style="background:#080d1a;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);font-size:12px;color:#a5f3fc;">
+POST /api/sim
+Content-Type: application/json
+
+{
+  "room": "R02",
+  "pir": false,
+  "fault": false
+}
+  </pre>
+</div>
+{% endblock %}

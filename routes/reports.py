@@ -22,6 +22,56 @@ def esg():
     return render_template("esg_reports.html")
 
 
+@reports_bp.route("/esg/print")
+@login_required
+def esg_print_view():
+    """Print-friendly HTML view of ESG metrics."""
+    return render_template("esg_print.html")
+
+
+@reports_bp.route("/audit/export.csv")
+@login_required
+def export_audit_csv():
+    """CSV export of audit log entries."""
+    db = get_db()
+    rows = db.execute("""
+        SELECT a.timestamp, a.username, a.action, r.room_code, a.old_value, a.new_value, a.source, a.details
+        FROM audit_log a LEFT JOIN rooms r ON r.id=a.room_id
+        ORDER BY a.id DESC LIMIT 5000
+    """).fetchall()
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Timestamp", "User", "Action", "Room", "Old Value", "New Value", "Source", "Details"])
+    for r in rows:
+        writer.writerow([r["timestamp"], r["username"], r["action"], r["room_code"], r["old_value"], r["new_value"], r["source"], r["details"]])
+    output.seek(0)
+    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=campus_audit_log.csv"})
+
+
+@reports_bp.route("/energy/daily-summary.csv")
+@login_required
+def export_daily_energy_csv():
+    """CSV export of daily energy consumption and savings summary."""
+    db = get_db()
+    rows = db.execute("""
+        SELECT r.room_code, date(e.timestamp) as log_date,
+               ROUND(SUM(e.estimated_kwh), 3) as total_kwh,
+               ROUND(SUM(e.lights_saved_kwh + e.fans_saved_kwh + e.projector_saved_kwh), 3) as saved_kwh,
+               ROUND(AVG(e.power_kw), 3) as avg_power_kw
+        FROM energy_readings e JOIN rooms r ON r.id=e.room_id
+        GROUP BY r.room_code, date(e.timestamp)
+        ORDER BY log_date DESC, r.room_code
+        LIMIT 2000
+    """).fetchall()
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Room", "Date", "Total kWh", "Saved kWh", "Avg Power kW"])
+    for r in rows:
+        writer.writerow([r["room_code"], r["log_date"], r["total_kwh"], r["saved_kwh"], r["avg_power_kw"]])
+    output.seek(0)
+    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=daily_energy_summary.csv"})
+
+
 @reports_bp.route("/esg/report.pdf")
 @login_required
 def esg_report():

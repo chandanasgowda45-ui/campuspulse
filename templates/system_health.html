@@ -56,6 +56,22 @@
     <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:#8fa0b5;" id="adviceVision">—</div>
   </div>
 
+  <!-- Live Camera Preview Card -->
+  <div class="panel" style="padding:20px;grid-column:span 2;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:14px;margin:0;">Live Camera Detection Preview</h3>
+      <span class="status-dot" id="dotCamera"></span>
+    </div>
+    <div style="margin-top:14px;border-radius:8px;overflow:hidden;background:#0d1117;border:1px solid var(--line);position:relative;min-height:240px;display:flex;align-items:center;justify-content:center;">
+      <img id="cameraStreamImg" src="/api/camera/stream" alt="Live Camera Preview" style="width:100%;max-height:360px;object-fit:contain;display:block;">
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+      <div style="font-size:14px;font-weight:600;" id="titleCamera">Checking...</div>
+      <div style="font-size:12px;color:var(--muted);" id="descCamera">—</div>
+    </div>
+    <div style="margin-top:8px;font-size:11px;font-weight:500;" id="adviceCamera">—</div>
+  </div>
+
   <!-- Telegram Card -->
   <div class="panel" style="padding:20px;">
     <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -151,6 +167,11 @@
 
   document.getElementById('refreshHealthBtn')?.addEventListener('click', () => {
     loadHealth();
+    loadCameraStatus();
+    const streamImg = document.getElementById('cameraStreamImg');
+    if (streamImg) {
+      streamImg.src = '/api/camera/stream?t=' + Date.now();
+    }
     CampusPulse.toast('Health status refreshed');
   });
 
@@ -171,6 +192,46 @@
     }
   });
 
+  // Camera detection status
+  async function loadCameraStatus() {
+    try {
+      const cam = await CampusPulse.fetchJson('/api/camera/status');
+      const isLive = Boolean(cam.camera_open);
+      const status = isLive ? 'ok' : 'err';
+      const title = isLive ? 'Live Camera Feed' : 'Camera Feed (Simulated)';
+      let desc = isLive ? `Mode: LIVE • People: ${cam.last_people_count}` : `Mode: SIMULATED • People: ${cam.last_people_count}`;
+      if (cam.last_frame_time) desc += ` • ${cam.last_frame_time.split('T')[1] || cam.last_frame_time}`;
+      
+      const advice = isLive 
+        ? 'Camera: connected'
+        : `Camera: not available (${cam.last_error || 'webcam disconnected or in use by another application'})`;
+
+      setCard('Camera', status, title, desc, advice);
+    } catch(e) {
+      setCard('Camera', 'err', 'Camera Status Error', 'Could not fetch camera status', 'Camera: not available (' + e.message + ')');
+    }
+  }
+
+  // Fallback to periodic snapshot if browser or environment drops multipart stream
+  const streamImg = document.getElementById('cameraStreamImg');
+  let isPollingFallback = false;
+  if (streamImg) {
+    streamImg.onerror = function() {
+      if (!isPollingFallback) {
+        isPollingFallback = true;
+        setInterval(() => {
+          if (document.hidden) return;
+          streamImg.src = '/api/camera/snapshot.jpg?t=' + Date.now();
+        }, 600);
+      }
+    };
+  }
+
+  loadCameraStatus();
+  setInterval(() => {
+    if (document.hidden) return;
+    loadCameraStatus();
+  }, 3000);
   loadHealth();
 </script>
 {% endblock %}

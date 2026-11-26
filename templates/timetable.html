@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Timetable Management - CampusPulse{% endblock %}
+{% block heading %}Campus Timetable & Schedule Control{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+  <div class="panel" style="margin-bottom: 24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <h3 style="margin:0 0 6px;">Schedule Protection & Pre-Start</h3>
+        <p style="color:var(--text-muted); margin:0;">
+          The virtual relay protects rooms from accidental power cuts during scheduled classes, and can pre-start devices 5 minutes prior to session start.
+        </p>
+      </div>
+      {% if current_user.role == 'admin' %}
+      <button class="btn btn-primary" onclick="toggleAddModal()">+ Add Schedule Period</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>Active Campus Schedule Periods</h3>
+    <div class="table-responsive">
+      <table class="data-table" style="width:100%; border-collapse:collapse;">
+        <thead>
+          <tr style="text-align:left; border-bottom:2px solid var(--border);">
+            <th style="padding:10px;">Day</th>
+            <th style="padding:10px;">Room</th>
+            <th style="padding:10px;">Class / Course Name</th>
+            <th style="padding:10px;">Time Window</th>
+            <th style="padding:10px;">Virtual Relay Guard</th>
+            {% if current_user.role == 'admin' %}
+            <th style="padding:10px;">Actions</th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody id="timetableBody">
+          <tr><td colspan="6" style="text-align:center; padding:20px;">Loading scheduled classes...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% if current_user.role == 'admin' %}
+<div id="addModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center;">
+  <div class="panel" style="max-width:480px; width:90%; margin:auto; background:white;">
+    <h3 style="margin-top:0;">Add Scheduled Class Period</h3>
+    <form id="addTimetableForm" onsubmit="submitTimetable(event)">
+      <div style="margin-bottom:12px;">
+        <label style="display:block; margin-bottom:4px; font-weight:600;">Room Code</label>
+        <select id="ttRoom" required style="width:100%; padding:8px;">
+          <option value="R01">Classroom R01</option>
+          <option value="R02">Classroom R02</option>
+          <option value="R03">Classroom R03</option>
+          <option value="R04">Classroom R04</option>
+          <option value="R05">Classroom R05</option>
+          <option value="R06">Classroom R06</option>
+          <option value="R07">Classroom R07</option>
+          <option value="R08">Classroom R08</option>
+          <option value="R09">Classroom R09</option>
+          <option value="R10">Classroom R10</option>
+        </select>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="display:block; margin-bottom:4px; font-weight:600;">Weekday</label>
+        <select id="ttWeekday" required style="width:100%; padding:8px;">
+          <option value="0">Monday</option>
+          <option value="1">Tuesday</option>
+          <option value="2">Wednesday</option>
+          <option value="3">Thursday</option>
+          <option value="4">Friday</option>
+        </select>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="display:block; margin-bottom:4px; font-weight:600;">Course / Session Title</label>
+        <input type="text" id="ttCourse" required placeholder="e.g. Distributed Systems Lecture" style="width:100%; padding:8px;">
+      </div>
+      <div style="display:flex; gap:12px; margin-bottom:16px;">
+        <div style="flex:1;">
+          <label style="display:block; margin-bottom:4px; font-weight:600;">Start Time</label>
+          <input type="time" id="ttStart" value="09:00" required style="width:100%; padding:8px;">
+        </div>
+        <div style="flex:1;">
+          <label style="display:block; margin-bottom:4px; font-weight:600;">End Time</label>
+          <input type="time" id="ttEnd" value="10:00" required style="width:100%; padding:8px;">
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn btn-secondary" onclick="toggleAddModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Schedule</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<script>
+async function loadTimetable() {
+  try {
+    const res = await fetch("/api/timetable/entries");
+    const data = await res.json();
+    const tbody = document.getElementById("timetableBody");
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px;">No scheduled classes found.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.map(r => `
+      <tr style="border-bottom:1px solid var(--border);">
+        <td style="padding:10px; font-weight:600;">${r.weekday_name}</td>
+        <td style="padding:10px;"><strong>${r.room_code}</strong> (${r.room_name})</td>
+        <td style="padding:10px;">${r.course_name}</td>
+        <td style="padding:10px;">${r.start_time} - ${r.end_time}</td>
+        <td style="padding:10px;"><span style="color:#10b981;">● Auto-Cutoff Protected</span></td>
+        {% if current_user.role == 'admin' %}
+        <td style="padding:10px;">
+          <button class="btn btn-secondary" style="padding:2px 8px; font-size:12px;" onclick="deleteTimetable(${r.id})">Delete</button>
+        </td>
+        {% endif %}
+      </tr>
+    `).join("");
+  } catch(e) {
+    console.error("Failed to load timetable", e);
+  }
+}
+
+function toggleAddModal() {
+  const modal = document.getElementById("addModal");
+  if (modal) modal.style.display = modal.style.display === "flex" ? "none" : "flex";
+}
+
+async function submitTimetable(e) {
+  e.preventDefault();
+  const payload = {
+    room_code: document.getElementById("ttRoom").value,
+    weekday: parseInt(document.getElementById("ttWeekday").value),
+    course_name: document.getElementById("ttCourse").value,
+    start_time: document.getElementById("ttStart").value,
+    end_time: document.getElementById("ttEnd").value,
+  };
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  await fetch("/api/timetable/entries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify(payload)
+  });
+  toggleAddModal();
+  loadTimetable();
+}
+
+async function deleteTimetable(id) {
+  if (!confirm("Remove this scheduled class period?")) return;
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  await fetch(`/api/timetable/entries/${id}`, {
+    method: "DELETE",
+    headers: { "X-CSRF-Token": token }
+  });
+  loadTimetable();
+}
+
+document.addEventListener("DOMContentLoaded", loadTimetable);
+</script>
+{% endblock %}

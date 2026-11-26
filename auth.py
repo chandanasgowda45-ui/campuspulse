@@ -647,6 +647,7 @@ def delete_user(user_id):
     write_audit_log(db, "user_deleted", old_value=row["role"], new_value="inactive",
                     source="api", details=row["username"], username=audit_username())
     db.commit()
+    return jsonify({"status": "deleted", "id": user_id})
 
 
 # ---------------------------------------------------------------------------

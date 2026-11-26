@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Server Error - CampusPulse{% endblock %}
+{% block content %}
+<div class="panel" style="max-width: 600px; margin: 40px auto; text-align: center; padding: 40px 24px;">
+  <div style="font-size: 56px; line-height: 1; margin-bottom: 16px;">⚠️</div>
+  <h2 style="margin: 0 0 12px; font-weight: 700; color: var(--text-primary);">500 - Internal Server Error</h2>
+  <p style="color: var(--text-muted); margin-bottom: 24px; line-height: 1.5;">
+    An unexpected error occurred while processing your request. The virtual relay and monitoring services remain operational.
+  </p>
+  <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+    <a href="/" class="btn btn-primary">Return to Dashboard</a>
+    <a href="/system-health" class="btn btn-secondary">Check System Health</a>
+  </div>
+</div>
+{% endblock %}

@@ -100,6 +100,69 @@ def create_app(config_class=Config):
     @login_required
     def system_health_page():
         return render_template("system_health.html")
+
+    @app.route("/camera-test")
+    @login_required
+    def camera_test_page():
+        return render_template("camera_test.html")
+
+    @app.route("/docs/integration")
+    @login_required
+    def docs_integration():
+        return render_template("docs_integration.html")
+
+    @app.route("/about")
+    @login_required
+    def about_page():
+        return render_template("about.html")
+
+    @app.route("/welcome")
+    @login_required
+    def welcome_page():
+        return render_template("welcome.html")
+
+    @app.route("/whatif")
+    @login_required
+    def whatif_page():
+        return render_template("whatif.html")
+
+    @app.route("/timetable")
+    @login_required
+    def timetable_page():
+        return render_template("timetable.html")
+
+    @app.route("/privacy")
+    @login_required
+    def privacy_page():
+        return render_template("privacy.html")
+
+    @app.route("/pilot")
+    @login_required
+    def pilot_page():
+        if current_user.role not in {"admin", "attender", "faculty"}:
+            return jsonify({"error": "Unauthorized"}), 403
+        return render_template("pilot.html")
+
+    @app.route("/relay-gateway")
+    @login_required
+    def relay_gateway_page():
+        if current_user.role != "admin":
+            return jsonify({"error": "Unauthorized"}), 403
+        return render_template("relay_gateway.html")
+
+
+
+    @app.errorhandler(404)
+    def handle_404(e):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Resource not found", "status": 404}), 404
+        return render_template("404.html"), 404
+
+    @app.errorhandler(500)
+    def handle_500(e):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Internal server error", "status": 500}), 500
+        return render_template("500.html"), 500
     set_assistant_config(app)
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
@@ -110,10 +173,17 @@ def create_app(config_class=Config):
         init_db()
         seed_database(get_db())
 
+    # Start camera / YOLO background worker
+    try:
+        from detection.camera_worker import start_camera_worker
+        start_camera_worker(app, interval=2.0)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Camera worker could not start: %s", exc)
+
     return app
 
 
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=app.config.get("DEBUG", False))
+    app.run(host="127.0.0.1", port=5000, debug=app.config.get("DEBUG", False), use_reloader=False, threaded=True)

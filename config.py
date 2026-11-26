@@ -40,13 +40,14 @@ class Config:
 
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
     TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
-    AI_PROVIDER = os.getenv("AI_PROVIDER", "openai")
-    AI_API_KEY = os.getenv("AI_API_KEY", "")
-    AI_MODEL = os.getenv("AI_MODEL", "")
-    AI_API_URL = os.getenv("AI_API_URL", "")
+    OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+    OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free")
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     ENABLE_WEBCAM = os.getenv("ENABLE_WEBCAM", "true").lower() in {"1", "true", "yes"}
     SIMULATION_SPEED = int(os.getenv("SIMULATION_SPEED", "1"))
     DATA_FREQUENCY_SECONDS = int(os.getenv("DATA_FREQUENCY_SECONDS", "30"))
+    CAMERA_MODE = os.getenv("CAMERA_MODE", "simulated").lower()
     WEBCAM_INDEX = int(os.getenv("WEBCAM_INDEX", "0"))
     LOG_FILE = BASE_DIR / "logs" / "campuspulse.log"
     MODE = os.getenv("CAMPUSPULSE_MODE", "DEMO").upper()

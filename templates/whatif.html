@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}What-If Simulator - CampusPulse{% endblock %}
+{% block heading %}What-If Policy Simulator{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+  <div class="panel" style="margin-bottom: 24px;">
+    <h3 style="margin-top:0;">30-Day Policy Replay & Trade-Off Analysis</h3>
+    <p style="color:var(--text-muted); line-height: 1.5;">
+      Simulate historical campus occupancy against varied virtual relay vacancy thresholds (1 to 30 minutes) to find the optimum balance between maximum energy savings and preventing accidental occupant cut-offs.
+    </p>
+
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 20px 0; align-items:center;">
+      <div>
+        <label for="delayRange" style="font-weight: 600; display:block; margin-bottom: 8px;">
+          Vacancy Delay: <span id="delayVal" style="color:var(--accent); font-size:18px;">10</span> minutes
+        </label>
+        <input type="range" id="delayRange" min="1" max="30" value="10" step="1" style="width: 100%;">
+        <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-top:4px;">
+          <span>1 min (Aggressive)</span>
+          <span>10 min (Optimal)</span>
+          <span>30 min (Conservative)</span>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <label style="font-weight:600;">Active Baseline Devices:</label>
+        <div style="display:flex; gap:16px;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="checkFans" checked> Fans (150W)
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="checkLights" checked> Lights (80W)
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="checkProj" checked> Projector (250W)
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:16px; margin-bottom:24px;">
+    <div class="kpi-card">
+      <div class="kpi-label">Projected Energy Saved</div>
+      <div class="kpi-value" id="kwhSaved">-- kWh</div>
+      <div class="kpi-trend">Historical 30-day replay</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Monetary Savings</div>
+      <div class="kpi-value" id="costSaved">₹ --</div>
+      <div class="kpi-trend">Tariff configured</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Carbon Avoided</div>
+      <div class="kpi-value" id="co2Saved">-- kg</div>
+      <div class="kpi-trend">Grid emission factor</div>
+    </div>
+    <div class="kpi-card" style="border-left: 4px solid #f59e0b;">
+      <div class="kpi-label">Est. Accidental Cut-offs</div>
+      <div class="kpi-value" id="wrongfulCuts">--</div>
+      <div class="kpi-trend">Occupant return within 5 min</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>Trade-off Analysis Table (1 - 30 Minutes)</h3>
+    <div class="table-responsive">
+      <table class="data-table" style="width: 100%; border-collapse: collapse;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 2px solid var(--border);">
+            <th style="padding: 10px;">Vacancy Delay</th>
+            <th style="padding: 10px;">Estimated kWh Saved</th>
+            <th style="padding: 10px;">Cost Saved (₹)</th>
+            <th style="padding: 10px;">Wrongful Cut-off Risk</th>
+            <th style="padding: 10px;">Recommendation</th>
+          </tr>
+        </thead>
+        <tbody id="curveBody">
+          <tr><td colspan="5" style="text-align:center; padding: 20px;">Loading simulation data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadWhatIf() {
+  const delay = document.getElementById("delayRange").value;
+  document.getElementById("delayVal").textContent = delay;
+  const fans = document.getElementById("checkFans").checked;
+  const lights = document.getElementById("checkLights").checked;
+  const proj = document.getElementById("checkProj").checked;
+
+  try {
+    const res = await fetch(`/api/whatif?delay=${delay}&baseline_fans=${fans}&baseline_lights=${lights}&baseline_projector=${proj}`);
+    const data = await res.json();
+    document.getElementById("kwhSaved").textContent = data.kwh_saved + " kWh";
+    document.getElementById("costSaved").textContent = "₹ " + data.rs_saved;
+    document.getElementById("co2Saved").textContent = data.co2_avoided_kg + " kg";
+    document.getElementById("wrongfulCuts").textContent = data.wrongful_cutoffs;
+
+    const tbody = document.getElementById("curveBody");
+    tbody.innerHTML = (data.curve || []).map(row => `
+      <tr style="border-bottom: 1px solid var(--border); ${row.is_optimal ? 'background: rgba(16, 185, 129, 0.1); font-weight: 600;' : ''}">
+        <td style="padding: 10px;">${row.delay} minutes</td>
+        <td style="padding: 10px;">${row.kwh_saved} kWh</td>
+        <td style="padding: 10px;">₹ ${row.cost_saved}</td>
+        <td style="padding: 10px;">${row.wrongful_cutoffs} events</td>
+        <td style="padding: 10px;">
+          ${row.is_optimal ? '<span class="badge" style="background:#10b981; color:#fff; padding:2px 8px; border-radius:12px;">★ Best Trade-off</span>' : (row.delay < 5 ? 'High user friction' : 'Lower energy capture')}
+        </td>
+      </tr>
+    `).join("");
+  } catch(e) {
+    console.error("Error loading what-if replay:", e);
+  }
+}
+
+document.getElementById("delayRange").addEventListener("input", (e) => {
+  document.getElementById("delayVal").textContent = e.target.value;
+});
+document.getElementById("delayRange").addEventListener("change", loadWhatIf);
+document.getElementById("checkFans").addEventListener("change", loadWhatIf);
+document.getElementById("checkLights").addEventListener("change", loadWhatIf);
+document.getElementById("checkProj").addEventListener("change", loadWhatIf);
+document.addEventListener("DOMContentLoaded", loadWhatIf);
+</script>
+{% endblock %}
