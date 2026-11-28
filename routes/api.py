@@ -335,17 +335,22 @@ def camera_reconnect():
 @api_bp.get("/camera/snapshot.jpg")
 @login_required
 def camera_snapshot():
-    """Return latest annotated camera frame as JPEG."""
+    """Return latest annotated camera frame as JPEG, or static placeholder if in hosted/simulated mode."""
+    jpeg = None
     try:
-        from detection.camera_worker import get_latest_jpeg, _generate_placeholder_jpeg
+        from detection.camera_worker import get_latest_jpeg
         jpeg = get_latest_jpeg()
-        if not jpeg:
-            jpeg = _generate_placeholder_jpeg("No camera feed (simulated mode)")
-    except Exception as exc:
-        from detection.camera_worker import _generate_placeholder_jpeg
-        jpeg = _generate_placeholder_jpeg(f"Preview unavailable: {exc}")
+    except Exception:
+        pass
 
-    response = Response(jpeg, mimetype="image/jpeg")
+    if not jpeg:
+        placeholder_path = BASE_DIR / "static" / "img" / "camera_placeholder.jpg"
+        if placeholder_path.exists():
+            jpeg = placeholder_path.read_bytes()
+        else:
+            jpeg = bytes.fromhex("ffd8ffe000104a46494600010101006000600000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333430ffc0000b080001000101011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffda0008010100003f007f00ffd9")
+
+    response = Response(jpeg, mimetype="image/jpeg", status=200)
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
@@ -355,15 +360,37 @@ def camera_snapshot():
 @api_bp.get("/camera/stream")
 @login_required
 def camera_stream():
-    """MJPEG stream for live video preview."""
+    """MJPEG stream for live video preview; in hosted/simulated mode yields placeholder frame once and ends."""
+    is_simulated = (
+        Config.CAMERA_MODE == "simulated"
+        or not Config.ENABLE_WEBCAM
+        or os.getenv("CAMERA_MODE") == "simulated"
+    )
+
+    placeholder_path = BASE_DIR / "static" / "img" / "camera_placeholder.jpg"
+    default_frame = (
+        placeholder_path.read_bytes()
+        if placeholder_path.exists()
+        else bytes.fromhex("ffd8ffe000104a46494600010101006000600000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333430ffc0000b080001000101011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffda0008010100003f007f00ffd9")
+    )
+
+    if is_simulated:
+        def generate_static():
+            yield (
+                b"--frame\r\n"
+                b"Content-Type: image/jpeg\r\n"
+                b"Content-Length: " + str(len(default_frame)).encode("ascii") + b"\r\n\r\n"
+                + default_frame + b"\r\n"
+            )
+        response = Response(generate_static(), mimetype="multipart/x-mixed-replace; boundary=frame", status=200)
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
+        return response
+
     def generate_stream():
-        from detection.camera_worker import get_latest_jpeg, _generate_placeholder_jpeg
+        from detection.camera_worker import get_latest_jpeg
         while True:
             try:
-                frame = get_latest_jpeg()
-                if not frame:
-                    frame = _generate_placeholder_jpeg("No camera feed (simulated mode)")
-                # Standard RFC multipart MJPEG frame with Content-Length
+                frame = get_latest_jpeg() or default_frame
                 yield (
                     b"--frame\r\n"
                     b"Content-Type: image/jpeg\r\n"
@@ -378,7 +405,8 @@ def camera_stream():
 
     response = Response(
         generate_stream(),
-        mimetype="multipart/x-mixed-replace; boundary=frame"
+        mimetype="multipart/x-mixed-replace; boundary=frame",
+        status=200
     )
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, pre-check=0, post-check=0, max-age=0"
     response.headers["Pragma"] = "no-cache"

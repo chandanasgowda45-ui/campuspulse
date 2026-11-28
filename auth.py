@@ -83,12 +83,16 @@ def require_role(*roles):
                 if request.path.startswith("/api/"):
                     return jsonify({"error": "Authentication required"}), 401
                 return redirect(url_for("auth.login", next=request.full_path))
+            # On safe read-only GET requests, any authenticated user (admin, attender, faculty, viewer, guest) is permitted
+            if request.method in {"GET", "HEAD", "OPTIONS"} and current_user.is_authenticated:
+                return view(*args, **kwargs)
             if current_user.role not in roles:
                 return jsonify({"error": "Forbidden"}), 403
             return view(*args, **kwargs)
         wrapped.__name__ = view.__name__
         return wrapped
     return decorator
+
 
 
 def csrf_token():
