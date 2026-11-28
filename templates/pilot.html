@@ -16,9 +16,15 @@
           Empirical field validation comparing unmanaged idle waste before system deployment vs autonomous virtual cutoff.
         </p>
       </div>
-      <div>
+      <div style="display:flex; gap:8px;">
+        {% if current_user.role == 'admin' %}
+        <button class="btn btn-secondary" onclick="resetPilotData()" style="color:#ef4444; border-color:rgba(239,68,68,0.4); font-size:12px; padding:6px 14px;">
+          🗑 Reset Pilot Data
+        </button>
+        {% endif %}
         <a href="/api/pilot/export.csv" class="btn btn-secondary" style="font-size:12px; padding:6px 14px;">⬇ Export Pilot Data CSV</a>
       </div>
+
     </div>
 
     <div class="kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:16px; margin-top:20px;">
@@ -353,6 +359,19 @@ async function submitObservation(e) {
   loadPilotData();
 }
 
+async function resetPilotData() {
+  if (!confirm("Are you sure you want to reset all pilot measurements? This deletes only source='pilot' rows and restores default demo baselines.")) return;
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  const res = await fetch("/api/pilot/reset", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token }
+  });
+  const data = await res.json();
+  alert(data.message);
+  loadPilotData();
+}
+
 document.addEventListener("DOMContentLoaded", loadPilotData);
+
 </script>
 {% endblock %}

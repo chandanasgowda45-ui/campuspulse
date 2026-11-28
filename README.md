@@ -105,7 +105,36 @@ Application URL: `http://127.0.0.1:5000`
 
 ---
 
+## Deployment & Cloud Hosting (Render)
+
+CampusPulse is configured for 1-click cloud deployment on Render (or Railway / Fly.io) using `render.yaml` and `requirements-deploy.txt`.
+
+### Render Free Web Service Settings
+- **Environment**: Python
+- **Build Command**: `pip install -r requirements-deploy.txt`
+- **Start Command**: `gunicorn app:app --workers 1 --threads 8 --timeout 120`
+- **Health Check Path**: `/healthz`
+
+### Required Environment Variables
+| Variable | Suggested Value | Description |
+|---|---|---|
+| `APP_ENV` | `production` | Enables secure session cookies and disables debug modes |
+| `FLASK_ENV` | `production` | Production environment flag |
+| `CAMERA_MODE` | `simulated` | Avoids heavy camera libraries; R11 runs via simulated model |
+| `ENABLE_WEBCAM` | `false` | Explicitly disables physical video hardware capture |
+| `SESSION_SECRET` | *(Render auto-generated)* | 32+ character secret for session signing |
+| `ADMIN_USERNAME` | `admin` | Administrator username |
+| `ADMIN_PASSWORD` | *(User chosen)* | Master admin password (no default in production) |
+| `BASE_URL` | `https://<your-app>.onrender.com` | Base public URL for OAuth redirects |
+
+### Hosted Version vs Local Laptop Differences
+- **Laptop Local Run**: Uses local webcam (device index 0), OpenCV, and YOLOv8 neural tracking to detect real people in Room 11, with an optional OpenCV desktop window (`SHOW_CAMERA_WINDOW=1`).
+- **Render Hosted Demo**: Runs strictly in software with zero hardware requirements (512MB RAM friendly). All 11 rooms run on simulated occupancy schedules. Visitors can optionally use the **Browser Camera Demo** (`/camera-browser`) to test client-side TensorFlow.js detection on their own phone/laptop webcam with 100% privacy.
+
+---
+
 ## Known Limitations
+
 
 - **Simulated Metering**: Baseline and active kilowatt consumption are calibrated software models, not physical smart meters.
 - **Single Hardware Camera**: Physical vision tracking is applied to Demonstration Room R11 via local webcam; rooms R01-R10 utilize simulated occupancy schedules.

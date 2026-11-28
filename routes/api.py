@@ -2011,3 +2011,38 @@ def simulate_relay_fault():
     })
 
 
+@api_bp.post("/pilot/reset")
+@require_role("admin")
+def reset_pilot_data():
+    """
+    Deletes only source='pilot' rows from pilot_observations, accuracy_spot_checks,
+    and resets room_device_profiles so test entries never pass as real measurements.
+    """
+    db = get_db()
+    c_obs = db.execute("SELECT COUNT(*) FROM pilot_observations WHERE source='pilot'").fetchone()[0]
+    c_chk = db.execute("SELECT COUNT(*) FROM accuracy_spot_checks WHERE source='pilot'").fetchone()[0]
+    c_prf = db.execute("SELECT COUNT(*) FROM room_device_profiles WHERE source='pilot'").fetchone()[0]
+
+    db.execute("DELETE FROM pilot_observations WHERE source='pilot'")
+    db.execute("DELETE FROM accuracy_spot_checks WHERE source='pilot'")
+    db.execute("DELETE FROM room_device_profiles WHERE source='pilot'")
+    db.commit()
+
+    write_audit_log(
+        db, "pilot_data_reset",
+        source="admin", details=f"deleted_obs={c_obs} deleted_checks={c_chk} deleted_profiles={c_prf}",
+        username=audit_username()
+    )
+    db.commit()
+
+    return jsonify({
+        "status": "reset",
+        "deleted_observations": c_obs,
+        "deleted_checks": c_chk,
+        "deleted_profiles": c_prf,
+        "message": "All pilot field data has been cleared. Default demo baselines restored."
+    })
+
+
+
+

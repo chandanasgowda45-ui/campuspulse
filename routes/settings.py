@@ -12,6 +12,9 @@ settings_bp = Blueprint("settings", __name__)
 def require_settings_authentication():
     if not current_user.is_authenticated:
         return jsonify({"error": "Authentication required"}), 401
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and getattr(current_user, "role", "") == "guest":
+        return jsonify({"error": "Guest accounts have read-only access in demo mode"}), 403
+
 
 
 @settings_bp.route("/settings")

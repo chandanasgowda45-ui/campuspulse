@@ -130,7 +130,29 @@ def is_rate_limited(key: str, limit: int = 15, window_seconds: int = 60) -> bool
     return False
 
 
+@auth_bp.route("/guest-login", methods=["POST", "GET"])
+def guest_login():
+    """Sign in an anonymous visitor with read-only guest demo privileges."""
+    db = get_db()
+    row = db.execute("SELECT * FROM users WHERE username='guest' AND active=true").fetchone()
+    if not row:
+        db.execute("""INSERT INTO users (username, password_hash, role, active)
+                      VALUES ('guest', ?, 'guest', true)""",
+                   (generate_password_hash("guest-demo-mode"),))
+        db.commit()
+        row = db.execute("SELECT * FROM users WHERE username='guest' AND active=true").fetchone()
+
+    user_obj = User(row)
+    login_user(user_obj, remember=False)
+    session["session_version"] = row["session_version"]
+    write_audit_log(db, "guest_login", old_value=None, new_value="guest",
+                    source="web", details="visitor continue-as-guest", username="guest")
+    db.commit()
+    return redirect("/")
+
+
 @auth_bp.route("/login", methods=["GET", "POST"])
+
 def login():
     if request.method == "GET":
         csrf_token()

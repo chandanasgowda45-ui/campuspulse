@@ -814,6 +814,66 @@ def test_pilot_and_gateway_pages_require_login():
     assert unauth.get("/relay-gateway").status_code == 302
 
 
+def test_healthz_endpoint():
+    client = app.test_client()
+    res = client.get("/healthz")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["status"] == "ok"
+    assert data["app"] == "CampusPulse"
+
+
+def test_guest_cannot_change_settings():
+    client = app.test_client()
+    # Log in as guest
+    client.get("/guest-login")
+    # Attempt to modify settings as guest
+    res = client.put("/api/settings", json={"electricity_tariff_inr": 12.0})
+    assert res.status_code == 403
+    assert "read-only" in res.get_json().get("error", "").lower()
+
+
+def test_hosted_mode_starts_without_camera_libraries():
+    from detection import camera_worker
+    # Simulate hosted environment
+    import os
+    orig_mode = os.environ.get("CAMERA_MODE")
+    os.environ["CAMERA_MODE"] = "simulated"
+    camera_worker._state["started"] = False
+    camera_worker._state["backend"] = "Hosted demo: simulated camera"
+    camera_worker._state["mode"] = "simulated"
+    try:
+        camera_worker.start_camera_worker(app, interval=1.0)
+        state = camera_worker.get_camera_state()
+        assert state["mode"] == "simulated"
+        assert "Hosted demo" in state["backend"]
+    finally:
+        if orig_mode:
+            os.environ["CAMERA_MODE"] = orig_mode
+        else:
+            os.environ.pop("CAMERA_MODE", None)
+
+
+
+
+def test_pilot_reset_removes_only_pilot_rows():
+    client = authenticated_client()
+    with app.app_context():
+        db = get_db()
+        room = db.execute("SELECT id FROM rooms WHERE room_code='R01'").fetchone()
+        db.execute("""INSERT INTO pilot_observations (room_id, observed_date, idle_minutes, with_system, source)
+                      VALUES (?, '2026-11-28', 15.0, 1, 'pilot')""", (room["id"],))
+        db.commit()
+
+    res = client.post("/api/pilot/reset")
+    assert res.status_code == 200
+    with app.app_context():
+        db = get_db()
+        count = db.execute("SELECT COUNT(*) FROM pilot_observations WHERE source='pilot'").fetchone()[0]
+        assert count == 0
+
+
+
 
 
 

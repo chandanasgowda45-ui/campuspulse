@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Browser Camera Demo | CampusPulse{% endblock %}
+{% block heading %}In-Browser Camera Demo (Zero Server Storage){% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width: 800px; margin: 0 auto; padding: 24px;">
+  <span class="eyebrow-label">Client-Side Edge AI</span>
+  <h2 style="margin: 4px 0 12px;">Live In-Browser Person Detection for R11</h2>
+  <p style="color: var(--muted); font-size: 13px; line-height: 1.6;">
+    This feature uses your browser's webcam via <code>getUserMedia</code> and runs the lightweight <strong>TensorFlow.js COCO-SSD</strong> model locally in your browser. 
+    <br><strong style="color: #10b981;">🛡️ Video never leaves your device:</strong> Only the calculated numeric count integer is transmitted to the server's Room 11 vision endpoint.
+  </p>
+
+  <div style="margin: 20px 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+    <button class="btn btn-primary" id="btnStartCam" onclick="startBrowserDetection()">▶ Start Browser Camera</button>
+    <button class="btn btn-secondary" id="btnStopCam" onclick="stopBrowserDetection()" style="display:none;">■ Stop Camera</button>
+    <span id="camStatus" style="font-size: 13px; color: var(--text-muted);">Camera idle</span>
+  </div>
+
+  <div style="position: relative; width: 100%; max-width: 640px; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 4/3; margin-bottom: 20px;">
+    <video id="webcamVideo" playsinline autoplay muted style="width: 100%; height: 100%; object-fit: cover;"></video>
+    <canvas id="overlayCanvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;"></canvas>
+  </div>
+
+  <div class="kpi-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+    <div class="kpi-card">
+      <div class="kpi-label">Detected People</div>
+      <div class="kpi-value" id="dispPeopleCount" style="color: #10b981;">0</div>
+      <div class="kpi-trend">Computed in browser memory</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Server Transmission</div>
+      <div class="kpi-value" id="dispServerSync" style="font-size: 16px; color: #38bdf8;">Idle</div>
+      <div class="kpi-trend">Numeric count only (0 bytes video)</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+let stream = null;
+let model = null;
+let detecting = false;
+let lastSyncTime = 0;
+
+async function startBrowserDetection() {
+  const statusEl = document.getElementById("camStatus");
+  statusEl.textContent = "Loading TensorFlow.js model in browser...";
+  try {
+    model = await cocoSsd.load();
+    statusEl.textContent = "Model loaded. Requesting camera access...";
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+      audio: false
+    });
+    const video = document.getElementById("webcamVideo");
+    video.srcObject = stream;
+    await new Promise(r => video.onloadedmetadata = r);
+
+    document.getElementById("btnStartCam").style.display = "none";
+    document.getElementById("btnStopCam").style.display = "inline-block";
+    statusEl.textContent = "Camera active • Detecting persons locally";
+    detecting = true;
+    runDetectionLoop();
+  } catch (err) {
+    statusEl.textContent = "Camera error: " + err.message;
+    console.error(err);
+  }
+}
+
+function stopBrowserDetection() {
+  detecting = false;
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+  document.getElementById("btnStartCam").style.display = "inline-block";
+  document.getElementById("btnStopCam").style.display = "none";
+  document.getElementById("camStatus").textContent = "Camera stopped";
+}
+
+async function runDetectionLoop() {
+  const video = document.getElementById("webcamVideo");
+  const canvas = document.getElementById("overlayCanvas");
+  const ctx = canvas.getContext("2d");
+
+  canvas.width = video.videoWidth || 640;
+  canvas.height = video.videoHeight || 480;
+
+  while (detecting) {
+    if (video.readyState === 4) {
+      const predictions = await model.detect(video);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      let personCount = 0;
+      for (const p of predictions) {
+        if (p.class === "person" && p.score > 0.5) {
+          personCount++;
+          ctx.strokeStyle = "#10b981";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(p.bbox[0], p.bbox[1], p.bbox[2], p.bbox[3]);
+          ctx.fillStyle = "#10b981";
+          ctx.font = "14px monospace";
+          ctx.fillText(`Person ${(p.score * 100).toFixed(0)}%`, p.bbox[0], Math.max(16, p.bbox[1] - 6));
+        }
+      }
+
+      document.getElementById("dispPeopleCount").textContent = personCount;
+
+      // Send count to Room 11 vision heartbeat endpoint every 1.5s
+      const now = Date.now();
+      if (now - lastSyncTime > 1500) {
+        lastSyncTime = now;
+        syncCountToServer(personCount);
+      }
+    }
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
+
+async function syncCountToServer(count) {
+  try {
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+    const res = await fetch("/api/vision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+      body: JSON.stringify({
+        room: "R11",
+        count: count,
+        confidence: count > 0 ? 0.92 : 0.95,
+        camera_ok: true,
+        source: "browser_edge"
+      })
+    });
+    if (res.ok) {
+      document.getElementById("dispServerSync").textContent = `Synced (${count} occupants)`;
+    }
+  } catch (e) {
+    console.error("Count sync error:", e);
+  }
+}
+</script>
+{% endblock %}
