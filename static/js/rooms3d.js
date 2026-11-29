@@ -86,12 +86,24 @@
     camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 500);
     setCameraOverview();
 
-    // 3. Renderer (optimized for 30-60fps, low shadow overhead)
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+    // 3. Renderer (with WebGL fallback)
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+    } catch (e) {
+      console.warn("WebGL not supported or disabled:", e);
+      container.innerHTML = `
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#94a3b8;padding:24px;text-align:center;">
+          <div style="font-size:32px;margin-bottom:12px;">📊</div>
+          <h3 style="color:#f1f5f9;margin:0 0 8px;">3D WebGL Acceleration Unavailable</h3>
+          <p style="max-width:440px;font-size:12px;margin:0 0 16px;">Your browser or cloud environment is running without hardware 3D WebGL acceleration. Use the 2D Blueprint schematic below or view 2D Room details.</p>
+          <a href="/rooms" class="primary-button" style="text-decoration:none;font-size:12px;padding:8px 16px;">View 2D Classroom Grid</a>
+        </div>`;
+      return;
+    }
 
     // 4. OrbitControls
     if (typeof THREE.OrbitControls !== 'undefined') {

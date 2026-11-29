@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Import Real Data – CampusPulse{% endblock %}
+{% block heading %}Import Real Data{% endblock %}
+{% block content %}
+<style>
+  .import-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-bottom: 24px; }
+  .import-card h2 { margin-top: 0; font-size: 1.1rem; color: var(--text); }
+  .col-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 16px; }
+  .col-table th { background: var(--bg); color: var(--text-muted); font-weight: 600; padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  .col-table td { padding: 5px 10px; color: var(--text); border-bottom: 1px solid var(--border); }
+  .col-table td code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 0.8rem; }
+  .upload-form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .upload-form input[type=file] { flex: 1; min-width: 200px; color: var(--text); }
+  .btn-primary { background: var(--accent); color: #fff; border: none; padding: 7px 18px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .btn-dl { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.82rem; text-decoration: none; }
+  .result-box { margin-top: 12px; padding: 10px 14px; border-radius: 8px; font-size: 0.85rem; display: none; }
+  .result-ok { background: rgba(54,215,189,0.12); color: var(--teal); border: 1px solid var(--teal); }
+  .result-err { background: rgba(239,68,68,0.1); color: var(--red); border: 1px solid var(--red); }
+  .notice { background: rgba(245,158,11,0.1); border: 1px solid var(--amber); border-radius: 8px; padding: 10px 14px; font-size: 0.84rem; color: var(--text); margin-bottom: 20px; }
+</style>
+
+<div class="notice">
+  <strong>Admin only.</strong> Uploaded data is tagged <code>source='real'</code> and kept separately from demo data.
+  "Clear demo data" on the Settings page will never remove real data.
+</div>
+
+<!-- Occupancy CSV -->
+<div class="import-card">
+  <h2>&#x1F4CA; Occupancy Readings</h2>
+  <table class="col-table">
+    <thead><tr><th>Column</th><th>Required?</th><th>Type</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>room_code</code></td><td>Yes</td><td>text</td><td>e.g. R01, R11</td></tr>
+      <tr><td><code>timestamp</code></td><td>Yes</td><td>text</td><td>ISO 8601, e.g. 2024-01-15 09:00:00</td></tr>
+      <tr><td><code>occupied</code></td><td>Yes</td><td>0 or 1</td><td>1 = occupied, 0 = vacant</td></tr>
+      <tr><td><code>occupant_count</code></td><td>No</td><td>integer</td><td>Defaults to 0</td></tr>
+      <tr><td><code>confidence</code></td><td>No</td><td>0.0–1.0</td><td>Defaults to 1.0</td></tr>
+    </tbody>
+  </table>
+  <a class="btn-dl" href="/static/templates/occupancy_template.csv" download>&#x2B07; Download template</a>
+  <form class="upload-form" id="occForm">
+    <input type="file" id="occFile" accept=".csv" required>
+    <button class="btn-primary" type="submit">Upload</button>
+  </form>
+  <div class="result-box" id="occResult"></div>
+</div>
+
+<!-- Energy CSV -->
+<div class="import-card">
+  <h2>&#x26A1; Energy Readings</h2>
+  <table class="col-table">
+    <thead><tr><th>Column</th><th>Required?</th><th>Type</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>room_code</code></td><td>Yes</td><td>text</td><td>e.g. R01, R11</td></tr>
+      <tr><td><code>timestamp</code></td><td>Yes</td><td>text</td><td>ISO 8601</td></tr>
+      <tr><td><code>power_kw</code></td><td>Yes</td><td>float</td><td>Instantaneous load in kW</td></tr>
+      <tr><td><code>estimated_kwh</code></td><td>No</td><td>float</td><td>Energy consumed this interval</td></tr>
+      <tr><td><code>lights_kwh</code></td><td>No</td><td>float</td><td></td></tr>
+      <tr><td><code>fans_kwh</code></td><td>No</td><td>float</td><td></td></tr>
+      <tr><td><code>projector_kwh</code></td><td>No</td><td>float</td><td></td></tr>
+    </tbody>
+  </table>
+  <a class="btn-dl" href="/static/templates/energy_template.csv" download>&#x2B07; Download template</a>
+  <form class="upload-form" id="engForm">
+    <input type="file" id="engFile" accept=".csv" required>
+    <button class="btn-primary" type="submit">Upload</button>
+  </form>
+  <div class="result-box" id="engResult"></div>
+</div>
+
+<script>
+const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+async function uploadCSV(formId, fileId, endpoint, resultId) {
+  document.getElementById(formId).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const file = document.getElementById(fileId).files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    const box = document.getElementById(resultId);
+    box.style.display = 'none';
+    try {
+      const r = await fetch(endpoint, { method: 'POST', headers: {'X-CSRFToken': csrf}, body: fd });
+      const j = await r.json();
+      box.style.display = 'block';
+      if (j.inserted !== undefined) {
+        box.className = 'result-box ' + (j.errors && j.errors.length ? 'result-err' : 'result-ok');
+        let msg = `Inserted ${j.inserted} rows.`;
+        if (j.errors && j.errors.length) msg += ' Errors:\n' + j.errors.join('\n');
+        box.textContent = msg;
+      } else {
+        box.className = 'result-box result-err';
+        box.textContent = j.error || 'Unknown error';
+      }
+    } catch(err) {
+      box.style.display = 'block';
+      box.className = 'result-box result-err';
+      box.textContent = 'Upload failed: ' + err;
+    }
+  });
+}
+
+uploadCSV('occForm','occFile','/api/admin/import/occupancy','occResult');
+uploadCSV('engForm','engFile','/api/admin/import/energy','engResult');
+</script>
+{% endblock %}

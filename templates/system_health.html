@@ -196,15 +196,18 @@
   async function loadCameraStatus() {
     try {
       const cam = await CampusPulse.fetchJson('/api/camera/status');
-      const isLive = Boolean(cam.camera_open);
-      const status = isLive ? 'ok' : 'err';
-      const title = isLive ? 'Live Camera Feed' : 'Camera Feed (Simulated)';
-      let desc = isLive ? `Mode: LIVE • People: ${cam.last_people_count}` : `Mode: SIMULATED • People: ${cam.last_people_count}`;
+      const isSimulated = !cam.camera_open || cam.mode === 'simulated' || (cam.backend && cam.backend.includes('simulated'));
+      window.isHostedSimulated = isSimulated;
+      const status = isSimulated ? 'ok' : (cam.camera_open ? 'ok' : 'err');
+      const title = isSimulated ? 'Hosted Demo: Simulated Camera' : 'Live Camera Feed';
+      let desc = isSimulated 
+        ? `Mode: HOSTED / SIMULATED • People: ${cam.last_people_count ?? 0}`
+        : `Mode: LIVE • People: ${cam.last_people_count ?? 0}`;
       if (cam.last_frame_time) desc += ` • ${cam.last_frame_time.split('T')[1] || cam.last_frame_time}`;
       
-      const advice = isLive 
-        ? 'Camera: connected'
-        : `Camera: not available (${cam.last_error || 'webcam disconnected or in use by another application'})`;
+      const advice = isSimulated
+        ? 'Hosted demo: camera and YOLO simulated in cloud container.'
+        : (cam.camera_open ? 'Camera: connected' : `Camera: not available (${cam.last_error || 'webcam disconnected'})`);
 
       setCard('Camera', status, title, desc, advice);
     } catch(e) {
@@ -212,17 +215,18 @@
     }
   }
 
-  // Fallback to periodic snapshot if browser or environment drops multipart stream
+  // Fallback to periodic snapshot if browser drops multipart stream (disabled in hosted simulated mode)
   const streamImg = document.getElementById('cameraStreamImg');
   let isPollingFallback = false;
   if (streamImg) {
     streamImg.onerror = function() {
+      if (window.isHostedSimulated) return;
       if (!isPollingFallback) {
         isPollingFallback = true;
         setInterval(() => {
-          if (document.hidden) return;
+          if (document.hidden || window.isHostedSimulated) return;
           streamImg.src = '/api/camera/snapshot.jpg?t=' + Date.now();
-        }, 600);
+        }, 1500);
       }
     };
   }

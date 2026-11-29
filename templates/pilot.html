@@ -236,7 +236,7 @@ async function loadPilotData() {
     const summary = await sumRes.json();
     const badge = document.getElementById("pilotDataBadge");
     badge.textContent = summary.data_label;
-    badge.style.background = summary.has_pilot_data ? "#10b981" : "#64748b";
+    badge.style.background = summary.data_label === "Measured (pilot)" ? "#10b981" : "#64748b";
 
     document.getElementById("valIdleBefore").textContent = summary.avg_idle_before_min + " min";
     document.getElementById("valIdleWith").textContent = summary.avg_idle_with_min + " min";

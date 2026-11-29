@@ -138,6 +138,94 @@ def create_app(config_class=Config):
             return jsonify({"error": "Unauthorized"}), 403
         return render_template("relay_gateway.html")
 
+    @app.route("/admin/import-data")
+    @login_required
+    def import_data_page():
+        if current_user.role != "admin":
+            return jsonify({"error": "Unauthorized"}), 403
+        return render_template("import_data.html")
+
+    @app.route("/api/admin/import/occupancy", methods=["POST"])
+    @login_required
+    def import_occupancy():
+        if current_user.role != "admin":
+            return jsonify({"error": "Forbidden"}), 403
+        import csv, io
+        f = request.files.get("file")
+        if not f:
+            return jsonify({"error": "No file uploaded"}), 400
+        text = f.read().decode("utf-8-sig", errors="replace")
+        reader = csv.DictReader(io.StringIO(text))
+        required = {"room_code", "timestamp", "occupied"}
+        if not required.issubset(set(reader.fieldnames or [])):
+            return jsonify({"error": f"Missing columns. Required: {required}"}), 400
+        db = get_db()
+        rows, errors = [], []
+        for idx, row in enumerate(reader, 2):
+            try:
+                room = db.execute("SELECT id FROM rooms WHERE room_code=?", (row["room_code"].strip(),)).fetchone()
+                if not room:
+                    errors.append(f"Row {idx}: unknown room_code '{row['room_code']}'"); continue
+                rows.append((room[0], row["timestamp"].strip(), int(row["occupied"]),
+                             int(row.get("occupant_count") or 0),
+                             float(row.get("confidence") or 1.0), "real"))
+            except Exception as e:
+                errors.append(f"Row {idx}: {e}")
+        if rows:
+            for r in rows:
+                db.execute("INSERT INTO occupancy_readings (room_id,timestamp,occupied,occupant_count,confidence,source) VALUES(?,?,?,?,?,?)", r)
+            db.commit()
+        return jsonify({"inserted": len(rows), "errors": errors})
+
+    @app.route("/api/admin/import/energy", methods=["POST"])
+    @login_required
+    def import_energy():
+        if current_user.role != "admin":
+            return jsonify({"error": "Forbidden"}), 403
+        import csv, io
+        f = request.files.get("file")
+        if not f:
+            return jsonify({"error": "No file uploaded"}), 400
+        text = f.read().decode("utf-8-sig", errors="replace")
+        reader = csv.DictReader(io.StringIO(text))
+        required = {"room_code", "timestamp", "power_kw"}
+        if not required.issubset(set(reader.fieldnames or [])):
+            return jsonify({"error": f"Missing columns. Required: {required}"}), 400
+        db = get_db()
+        rows, errors = [], []
+        for idx, row in enumerate(reader, 2):
+            try:
+                room = db.execute("SELECT id FROM rooms WHERE room_code=?", (row["room_code"].strip(),)).fetchone()
+                if not room:
+                    errors.append(f"Row {idx}: unknown room_code '{row['room_code']}'"); continue
+                rows.append((room[0], row["timestamp"].strip(),
+                             float(row.get("power_kw") or 0),
+                             float(row.get("estimated_kwh") or 0),
+                             float(row.get("lights_kwh") or 0),
+                             float(row.get("fans_kwh") or 0),
+                             float(row.get("projector_kwh") or 0), "real"))
+            except Exception as e:
+                errors.append(f"Row {idx}: {e}")
+        if rows:
+            for r in rows:
+                db.execute("INSERT INTO energy_readings (room_id,timestamp,power_kw,estimated_kwh,lights_kwh,fans_kwh,projector_kwh,source) VALUES(?,?,?,?,?,?,?,?)", r)
+            db.commit()
+        return jsonify({"inserted": len(rows), "errors": errors})
+
+    @app.route("/static/templates/occupancy_template.csv")
+    def occupancy_csv_template():
+        from flask import Response
+        body = "room_code,timestamp,occupied,occupant_count,confidence\nR01,2024-01-15 09:00:00,1,22,0.95\n"
+        return Response(body, mimetype="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=occupancy_template.csv"})
+
+    @app.route("/static/templates/energy_template.csv")
+    def energy_csv_template():
+        from flask import Response
+        body = "room_code,timestamp,power_kw,estimated_kwh,lights_kwh,fans_kwh,projector_kwh\nR01,2024-01-15 09:00:00,2.4,0.3,0.1,0.15,0.05\n"
+        return Response(body, mimetype="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=energy_template.csv"})
+
 
 
     @app.route("/healthz")

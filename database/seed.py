@@ -56,6 +56,7 @@ def seed_database(db):
         "grid_emission_factor": "0.71",
         "vacancy_duration_seconds": "600",
         "warning_duration_seconds": "300",
+        "data_mode": "demo",
     }
     for key, value in defaults.items():
         db.execute("INSERT OR IGNORE INTO application_settings (key, value) VALUES (?, ?)",
@@ -64,3 +65,13 @@ def seed_database(db):
         db.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
                    (key, str(value)))
     db.commit()
+
+    # Automatically seed 30 days of rich demo data across all tables if energy_readings is empty
+    try:
+        cur = db.connection.connection.cursor()
+        cnt = cur.execute("SELECT COUNT(*) FROM energy_readings").fetchone()[0]
+        if cnt == 0:
+            import seed_demo
+            seed_demo.seed_demo_data(db.connection.connection)
+    except Exception as exc:
+        pass

@@ -244,7 +244,7 @@ def _tick():
                         gateway.dispatch_command(db, room["room_code"], room["id"], dev_name, dev_val)
                         write_audit_log(
                             db, f"{dev_name}_{dev_val.lower()}", room_id=room["id"],
-                            old_value=previous["relay_state"] if previous else "UNKNOWN",
+                            old_value=previous["relay_state"] if (previous and "relay_state" in previous.keys()) else "UNKNOWN",
                             new_value=dev_val, source="virtual_relay",
                             details=f"device={dev_name} action={dev_val} trigger={trigger_type}",
                             username="virtual-relay",
@@ -1860,8 +1860,14 @@ def get_pilot_summary():
     co2_factor = float(settings.get("co2_kg_per_kwh", 0.71))
 
     # Calculate average idle minutes before vs with system from pilot observations
-    obs_before = db.execute("SELECT AVG(idle_minutes) FROM pilot_observations WHERE with_system=0").fetchone()[0]
-    obs_with = db.execute("SELECT AVG(idle_minutes) FROM pilot_observations WHERE with_system=1").fetchone()[0]
+    # Prefer source='pilot' (real measurements); fall back to source='demo' (sample data)
+    obs_before = db.execute("SELECT AVG(idle_minutes) FROM pilot_observations WHERE with_system=0 AND source='pilot'").fetchone()[0]
+    obs_with = db.execute("SELECT AVG(idle_minutes) FROM pilot_observations WHERE with_system=1 AND source='pilot'").fetchone()[0]
+    is_real_pilot = obs_before is not None or obs_with is not None
+
+    if not is_real_pilot:
+        obs_before = db.execute("SELECT AVG(idle_minutes) FROM pilot_observations WHERE with_system=0").fetchone()[0]
+        obs_with = db.execute("SELECT AVG(idle_minutes) FROM pilot_observations WHERE with_system=1").fetchone()[0]
 
     has_data = obs_before is not None or obs_with is not None
     avg_before_min = round(float(obs_before), 1) if obs_before is not None else 45.0  # Typical unmanaged campus baseline
@@ -1872,6 +1878,8 @@ def get_pilot_summary():
 
     # Average pilot room active load in kW (from custom profiles or standard pilot baseline)
     profiles = db.execute("SELECT AVG((fans_count*fan_watts + lights_count*light_watts + projectors_count*projector_watts + standby_watts)/1000.0) FROM room_device_profiles WHERE source='pilot'").fetchone()[0]
+    if profiles is None:
+        profiles = db.execute("SELECT AVG((fans_count*fan_watts + lights_count*light_watts + projectors_count*projector_watts + standby_watts)/1000.0) FROM room_device_profiles").fetchone()[0]
     room_kw = float(profiles) if profiles is not None else 0.530
 
     # Measured daily energy saved per room
@@ -1883,7 +1891,7 @@ def get_pilot_summary():
 
     return jsonify({
         "has_pilot_data": has_data,
-        "data_label": "Measured (pilot)" if has_data else "Assumed/Demo",
+        "data_label": "Measured (pilot)" if is_real_pilot else ("Sample (demo)" if has_data else "Assumed/Demo"),
         "avg_idle_before_min": avg_before_min,
         "avg_idle_with_min": avg_with_min,
         "idle_minutes_saved_per_event": round(saved_min, 1),

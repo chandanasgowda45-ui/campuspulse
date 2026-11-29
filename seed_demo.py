@@ -57,6 +57,9 @@ def clear_demo_data(con):
     cur.execute("DELETE FROM alerts WHERE source='demo'")
     cur.execute("DELETE FROM decision_events WHERE source='demo'")
     cur.execute("DELETE FROM audit_log WHERE source='demo'")
+    cur.execute("DELETE FROM room_device_profiles WHERE source='demo'")
+    cur.execute("DELETE FROM pilot_observations WHERE source='demo'")
+    cur.execute("DELETE FROM accuracy_spot_checks WHERE source='demo'")
     con.commit()
     print("Cleared existing demo data successfully.")
 
@@ -194,6 +197,72 @@ def seed_demo_data(con):
     ]
     cur.executemany("""INSERT INTO alerts (room_id, severity, category, message, status, timestamp, source)
                        VALUES (?, ?, ?, ?, ?, ?, ?)""", alert_samples)
+
+    # 3. Seed Pilot Device Profiles for all 11 rooms (if empty)
+    prof_count = cur.execute("SELECT COUNT(*) FROM room_device_profiles").fetchone()[0]
+    if prof_count == 0:
+        profiles = []
+        for spec in ROOM_SPECS:
+            rid = room_map[spec["code"]]
+            profiles.append((rid, spec["fans"], 75.0, spec["lights"], 20.0, spec["projector"], 250.0, 50.0, "demo", now.isoformat(" ")))
+        cur.executemany("""INSERT INTO room_device_profiles 
+                           (room_id, fans_count, fan_watts, lights_count, light_watts, projectors_count, projector_watts, standby_watts, source, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", profiles)
+
+    # 4. Seed 10 sample idle observations (before vs with system)
+    obs_count = cur.execute("SELECT COUNT(*) FROM pilot_observations").fetchone()[0]
+    if obs_count == 0:
+        obs_rows = []
+        for i in range(10):
+            rid = room_map[ROOM_SPECS[i % len(ROOM_SPECS)]["code"]]
+            obs_d = (now - datetime.timedelta(days=10 - i)).strftime("%Y-%m-%d")
+            with_sys = 1 if i % 2 == 0 else 0
+            idle_m = random.uniform(5.0, 15.0) if with_sys else random.uniform(35.0, 55.0)
+            notes = "Autonomous relay cutoff observed" if with_sys else "Unattended lights/fans left running after class"
+            obs_rows.append((rid, obs_d, round(idle_m, 1), with_sys, "demo", notes, (now - datetime.timedelta(days=10 - i)).isoformat(" ")))
+        cur.executemany("""INSERT INTO pilot_observations (room_id, observed_date, idle_minutes, with_system, source, notes, created_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)""", obs_rows)
+
+    # 5. Seed 30 sample spot checks
+    spot_count = cur.execute("SELECT COUNT(*) FROM accuracy_spot_checks").fetchone()[0]
+    if spot_count == 0:
+        spot_rows = []
+        for i in range(30):
+            rid = room_map[ROOM_SPECS[i % len(ROOM_SPECS)]["code"]]
+            t_offset = now - datetime.timedelta(hours=i * 6)
+            is_wrong = 1 if i == 7 else 0 # 1 wrongful cutoff out of 30 for realism
+            sys_st = "OFF" if is_wrong else ("OCCUPIED" if i % 3 != 0 else "OFF")
+            act_st = "OCCUPIED" if is_wrong else sys_st
+            spot_rows.append((rid, t_offset.isoformat(" "), sys_st, act_st, is_wrong, "demo", "admin"))
+        cur.executemany("""INSERT INTO accuracy_spot_checks (room_id, timestamp, system_state, actual_state, is_wrongful_cutoff, source, username)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)""", spot_rows)
+
+    # 6. Seed 25 sample relay gateway commands (with some retried or failed)
+    relay_count = cur.execute("SELECT COUNT(*) FROM relay_command_log").fetchone()[0]
+    if relay_count == 0:
+        relay_rows = []
+        devices = ["relay_lights", "relay_fans", "relay_projector"]
+        for i in range(25):
+            rid = room_map[ROOM_SPECS[i % len(ROOM_SPECS)]["code"]]
+            t_offset = now - datetime.timedelta(hours=i * 2)
+            dev = devices[i % 3]
+            req_st = "OFF" if i % 2 == 0 else "ON"
+            status = "SUCCESS"
+            retries = 0
+            err_details = None
+            latency = round(random.uniform(15.0, 48.0), 1)
+            if i == 5:
+                status = "RETRY"
+                retries = 1
+                latency = 85.4
+            elif i == 12:
+                status = "FAILED"
+                retries = 3
+                latency = 120.0
+                err_details = "Simulated network timeout during handshake"
+            relay_rows.append((t_offset.isoformat(" "), rid, dev, req_st, "virtual", status, latency, retries, err_details))
+        cur.executemany("""INSERT INTO relay_command_log (timestamp, room_id, device, requested_state, driver, status, latency_ms, retry_count, error_details)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", relay_rows)
 
     # Ensure demo users exist
     from werkzeug.security import generate_password_hash

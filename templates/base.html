@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -14,32 +14,34 @@
       <span>Campus<span>Pulse</span></span>
     </a>
     <nav class="primary-nav" aria-label="Primary navigation">
-      <a href="/" class="{{ 'active' if request.path == '/' else '' }}"><span class="nav-icon">⌂</span><span>Dashboard</span></a>
-      <a href="/rooms" class="{{ 'active' if request.path == '/rooms' else '' }}"><span class="nav-icon">▦</span><span>Rooms</span></a>
-      <a href="/rooms-3d" class="{{ 'active' if request.path == '/rooms-3d' else '' }}"><span class="nav-icon">⬡</span><span>3D View</span></a>
-      <a href="/whatif" class="{{ 'active' if request.path == '/whatif' else '' }}"><span class="nav-icon">⚡</span><span>What-If Simulator</span></a>
-      <a href="/timetable" class="{{ 'active' if request.path == '/timetable' else '' }}"><span class="nav-icon">📅</span><span>Timetable</span></a>
-      <a href="/analytics" class="{{ 'active' if request.path == '/analytics' else '' }}"><span class="nav-icon">⌁</span><span>Analytics</span></a>
-      <a href="/ai-insights" class="{{ 'active' if request.path == '/ai-insights' else '' }}"><span class="nav-icon">✦</span><span>AI Insights & Forecast</span></a>
-      <a href="/privacy" class="{{ 'active' if request.path == '/privacy' else '' }}"><span class="nav-icon">🔒</span><span>Privacy</span></a>
-      <a href="/alerts" class="{{ 'active' if request.path == '/alerts' else '' }}"><span class="nav-icon">△</span><span>Alerts</span></a>
-      <a href="/esg" class="{{ 'active' if request.path == '/esg' else '' }}"><span class="nav-icon">◫</span><span>ESG Reports</span></a>
+      <div class="nav-section-label">Main</div>
+      <a href="/" class="{{ 'active' if request.path == '/' else '' }}"><span class="nav-icon">&#x2342;</span><span>Dashboard</span></a>
+      <a href="/rooms" class="{{ 'active' if request.path == '/rooms' else '' }}"><span class="nav-icon">&#x25a6;</span><span>Rooms</span></a>
+      <a href="/rooms-3d" class="{{ 'active' if request.path == '/rooms-3d' else '' }}"><span class="nav-icon">&#x2b21;</span><span>3D View</span></a>
+      <a href="/analytics" class="{{ 'active' if request.path == '/analytics' else '' }}"><span class="nav-icon">&#x232c;</span><span>Analytics</span></a>
+      <a href="/ai-insights" class="{{ 'active' if request.path == '/ai-insights' else '' }}"><span class="nav-icon">&#x2726;</span><span>AI Insights</span></a>
+      <a href="/esg" class="{{ 'active' if request.path == '/esg' else '' }}"><span class="nav-icon">&#x25cb;</span><span>ESG Reports</span></a>
+      <div class="nav-section-label">Monitor</div>
+      <a href="/alerts" class="{{ 'active' if request.path == '/alerts' else '' }}"><span class="nav-icon">&#x25b3;</span><span>Alerts</span></a>
+      <a href="/system-health" class="{{ 'active' if request.path == '/system-health' else '' }}"><span class="nav-icon">&#x2665;</span><span>System Health</span></a>
+      <a href="/camera-test" class="{{ 'active' if request.path == '/camera-test' else '' }}"><span class="nav-icon">&#x1f4f9;</span><span>Camera Test</span></a>
+      <div class="nav-section-label">Admin</div>
+      <a href="/settings" class="{{ 'active' if request.path == '/settings' else '' }}"><span class="nav-icon">&#x2699;</span><span>Settings</span></a>
+      <a href="/whatif" class="{{ 'active' if request.path == '/whatif' else '' }}"><span class="nav-icon">&#x26a1;</span><span>What-If</span></a>
+      <a href="/timetable" class="{{ 'active' if request.path == '/timetable' else '' }}"><span class="nav-icon">&#x1f4c5;</span><span>Timetable</span></a>
+      <a href="/privacy" class="{{ 'active' if request.path == '/privacy' else '' }}"><span class="nav-icon">&#x1f512;</span><span>Privacy</span></a>
+      <a href="/audit" class="{{ 'active' if request.path == '/audit' else '' }}"><span class="nav-icon">&#x2261;</span><span>Audit</span></a>
       {% if current_user.is_authenticated and current_user.role in ['admin', 'attender'] %}
-      <a href="/pilot" class="{{ 'active' if request.path == '/pilot' else '' }}"><span class="nav-icon">🔬</span><span>Pilot Mode</span></a>
+      <a href="/pilot" class="{{ 'active' if request.path == '/pilot' else '' }}"><span class="nav-icon">&#x1f52c;</span><span>Pilot Mode</span></a>
       {% endif %}
       {% if current_user.is_authenticated and current_user.role == 'admin' %}
-      <a href="/relay-gateway" class="{{ 'active' if request.path == '/relay-gateway' else '' }}"><span class="nav-icon">🔌</span><span>Relay Gateway</span></a>
+      <a href="/relay-gateway" class="{{ 'active' if request.path == '/relay-gateway' else '' }}"><span class="nav-icon">&#x1f50c;</span><span>Relay Gateway</span></a>
+      <a href="/admin/import-data" class="{{ 'active' if request.path == '/admin/import-data' else '' }}"><span class="nav-icon">&#x1f4e5;</span><span>Import Data</span></a>
+      <a href="/users" class="{{ 'active' if request.path == '/users' else '' }}"><span class="nav-icon">&#x1f465;</span><span>Users</span></a>
       {% endif %}
-      <a href="/audit" class="{{ 'active' if request.path == '/audit' else '' }}"><span class="nav-icon">≡</span><span>Audit</span></a>
-      {% if current_user.is_authenticated and current_user.role == 'admin' %}
-      <a href="/users" class="{{ 'active' if request.path == '/users' else '' }}"><span class="nav-icon">👥</span><span>Users</span></a>
-      {% endif %}
-      <a href="/system-health" class="{{ 'active' if request.path == '/system-health' else '' }}"><span class="nav-icon">♥</span><span>System Health</span></a>
-      <a href="/camera-test" class="{{ 'active' if request.path == '/camera-test' else '' }}"><span class="nav-icon">📹</span><span>Camera Test</span></a>
-      <a href="/camera-browser" class="{{ 'active' if request.path == '/camera-browser' else '' }}"><span class="nav-icon">👁️</span><span>Browser Camera</span></a>
-
-      <a href="/about" class="{{ 'active' if request.path == '/about' else '' }}"><span class="nav-icon">ℹ</span><span>About</span></a>
-      <a href="/settings" class="{{ 'active' if request.path == '/settings' else '' }}"><span class="nav-icon">⚙</span><span>Settings</span></a>
+      <a href="/camera-browser" class="{{ 'active' if request.path == '/camera-browser' else '' }}"><span class="nav-icon">&#x1f441;&#xfe0f;</span><span>Browser Camera</span></a>
+      <a href="/about" class="{{ 'active' if request.path == '/about' else '' }}"><span class="nav-icon">&#x2139;</span><span>About</span></a>
+      <a href="/docs/integration" class="{{ 'active' if request.path == '/docs/integration' else '' }}"><span class="nav-icon">&#x1f4da;</span><span>Demo Guide</span></a>
     </nav>
     <div class="sidebar-foot">
       <span class="environment-dot"></span>

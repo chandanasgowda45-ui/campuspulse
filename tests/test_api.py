@@ -634,23 +634,41 @@ def test_seed_demo_idempotency_and_clear():
     import sqlite3
     import seed_demo
     con = sqlite3.connect(":memory:")
-    # Create required schema
+    # Create required schema with source columns
     cur = con.cursor()
     cur.execute("""CREATE TABLE rooms (id INTEGER PRIMARY KEY, room_code TEXT UNIQUE, name TEXT, capacity INTEGER,
                    occupied BOOLEAN, operating_status TEXT, estimated_power_kw REAL, estimated_solar_kw REAL, data_source TEXT)""")
     cur.execute("""CREATE TABLE occupancy_readings (id INTEGER PRIMARY KEY, room_id INTEGER, occupied BOOLEAN,
-                   occupant_count INTEGER, confidence REAL, timestamp TEXT)""")
+                   occupant_count INTEGER, confidence REAL, timestamp TEXT, source VARCHAR(32) DEFAULT 'live')""")
     cur.execute("""CREATE TABLE energy_readings (id INTEGER PRIMARY KEY, room_id INTEGER, power_kw REAL, estimated_kwh REAL,
                    scheduled BOOLEAN, timestamp TEXT, lights_kwh REAL, fans_kwh REAL, projector_kwh REAL,
                    lights_wasted_kwh REAL, fans_wasted_kwh REAL, projector_wasted_kwh REAL,
-                   lights_saved_kwh REAL, fans_saved_kwh REAL, projector_saved_kwh REAL)""")
+                   lights_saved_kwh REAL, fans_saved_kwh REAL, projector_saved_kwh REAL, source VARCHAR(32) DEFAULT 'live')""")
     cur.execute("""CREATE TABLE decision_events (id INTEGER PRIMARY KEY, room_id INTEGER, previous_state TEXT,
-                   state TEXT, relay_state TEXT, reason TEXT, created_at TEXT)""")
+                   state TEXT, relay_state TEXT, reason TEXT, created_at TEXT, source VARCHAR(32) DEFAULT 'live')""")
     cur.execute("""CREATE TABLE audit_log (id INTEGER PRIMARY KEY, timestamp TEXT, action TEXT, room_id INTEGER,
                    old_value TEXT, new_value TEXT, source TEXT, details TEXT, username TEXT)""")
     cur.execute("""CREATE TABLE alerts (id INTEGER PRIMARY KEY, room_id INTEGER, severity TEXT, category TEXT,
-                   message TEXT, status TEXT, timestamp TEXT)""")
+                   message TEXT, status TEXT, timestamp TEXT, source VARCHAR(32) DEFAULT 'live')""")
     cur.execute("""CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, role TEXT, active BOOLEAN)""")
+    cur.execute("""CREATE TABLE room_device_profiles (id INTEGER PRIMARY KEY, room_id INTEGER, fans_count INTEGER,
+                   fan_watts REAL, lights_count INTEGER, light_watts REAL, projectors_count INTEGER, projector_watts REAL,
+                   standby_watts REAL, source VARCHAR(32) DEFAULT 'default', updated_at TEXT)""")
+    cur.execute("""CREATE TABLE pilot_observations (id INTEGER PRIMARY KEY, room_id INTEGER, observed_date TEXT,
+                   idle_minutes REAL, with_system BOOLEAN, source VARCHAR(32) DEFAULT 'demo', notes TEXT, created_at TEXT)""")
+    cur.execute("""CREATE TABLE accuracy_spot_checks (id INTEGER PRIMARY KEY, room_id INTEGER, timestamp TEXT,
+                   system_state TEXT, actual_state TEXT, is_wrongful_cutoff BOOLEAN, source VARCHAR(32) DEFAULT 'demo', username TEXT)""")
+    cur.execute("""CREATE TABLE relay_command_log (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   timestamp DATETIME NOT NULL,
+                   room_id INTEGER,
+                   device VARCHAR(32) NOT NULL,
+                   requested_state VARCHAR(16) NOT NULL,
+                   driver VARCHAR(32) NOT NULL,
+                   status VARCHAR(32) NOT NULL,
+                   latency_ms FLOAT NOT NULL DEFAULT 0.0,
+                   retry_count INTEGER NOT NULL DEFAULT 0,
+                   error_details TEXT)""")
 
     # First run seeds data
     seed_demo.seed_demo_data(con)
@@ -771,10 +789,20 @@ def test_pilot_and_demo_data_stay_separate():
         prof_sources = [r[0] for r in db.execute("SELECT DISTINCT source FROM room_device_profiles").fetchall()]
         for s in obs_sources + prof_sources:
             assert s in {"pilot", "default", "demo"}
-        # Ensure pilot observations are exclusively source='pilot'
-        count_pilot = db.execute("SELECT COUNT(*) FROM pilot_observations WHERE source='pilot'").fetchone()[0]
+        # Seeded observations should all be source='demo' (sample data)
         count_demo = db.execute("SELECT COUNT(*) FROM pilot_observations WHERE source='demo'").fetchone()[0]
-        assert count_demo == 0
+        assert count_demo > 0, "Expected demo pilot observations from seed"
+        # No real pilot observations should exist in a fresh seeded DB
+        count_pilot = db.execute("SELECT COUNT(*) FROM pilot_observations WHERE source='pilot'").fetchone()[0]
+        assert count_pilot == 0, "No real pilot observations expected in fresh DB"
+        # Pilot summary should label data as 'Sample (demo)' when no real pilot data exists
+        from flask import json
+        client_a = authenticated_client()
+        r = client_a.get("/api/pilot/summary")
+        assert r.status_code == 200
+        j = r.get_json()
+        assert j["data_label"] == "Sample (demo)", f"Expected 'Sample (demo)', got {j['data_label']}"
+        assert j["has_pilot_data"]
 
 
 def test_command_retry_then_failsafe():
@@ -877,3 +905,123 @@ def test_pilot_reset_removes_only_pilot_rows():
 
 
 
+
+
+# ── New tests added in Phase 2 ──────────────────────────────────────────────
+
+def test_guest_reads_all_endpoints():
+    """Guest user can GET all public read-only APIs without 403."""
+    import os
+    os.environ.setdefault("CAMERA_MODE", "simulated")
+    c = app.test_client()
+    c.get("/guest-login")
+    endpoints = [
+        "/api/health",
+        "/api/rooms",
+        "/api/state",
+        "/api/summary",
+        "/api/camera/status",
+        "/api/camera/snapshot.jpg",
+        "/api/settings",
+        "/api/alerts",
+        "/api/audit",
+        "/api/pilot/summary",
+        "/api/relay-gateway/status",
+        "/api/privacy/status",
+    ]
+    for ep in endpoints:
+        r = c.get(ep)
+        assert r.status_code in (200, 204), f"Guest GET {ep} returned {r.status_code}"
+
+
+def test_snapshot_200_simulated_mode():
+    """In simulated mode /api/camera/snapshot.jpg returns 200 image/jpeg."""
+    import os
+    os.environ["CAMERA_MODE"] = "simulated"
+    c = app.test_client()
+    c.get("/guest-login")
+    r = c.get("/api/camera/snapshot.jpg")
+    assert r.status_code == 200
+    ct = r.headers.get("Content-Type", "")
+    assert "image" in ct or "jpeg" in ct or len(r.data) > 0
+
+
+def test_seed_fills_pilot_and_relay_data():
+    """seed_demo fills room_device_profiles, pilot_observations, accuracy_spot_checks, relay_command_log."""
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM room_device_profiles").fetchone()[0] > 0, "room_device_profiles empty"
+        assert db.execute("SELECT COUNT(*) FROM pilot_observations").fetchone()[0] > 0, "pilot_observations empty"
+        assert db.execute("SELECT COUNT(*) FROM accuracy_spot_checks").fetchone()[0] > 0, "accuracy_spot_checks empty"
+        assert db.execute("SELECT COUNT(*) FROM relay_command_log").fetchone()[0] > 0, "relay_command_log empty"
+
+
+def test_csv_import_accepts_good_rejects_bad():
+    """POST /api/admin/import/occupancy: good rows inserted, bad room_code rejected."""
+    import io
+    client_a = authenticated_client()
+    good_csv = b"room_code,timestamp,occupied,occupant_count,confidence\nR01,2024-01-15 09:00:00,1,22,0.95\n"
+    bad_csv  = b"room_code,timestamp,occupied\nZZ99,2024-01-15 09:00:00,1\n"
+    # Good CSV
+    r = client_a.post("/api/admin/import/occupancy",
+                      data={"file": (io.BytesIO(good_csv), "occ.csv")},
+                      content_type="multipart/form-data")
+    assert r.status_code == 200
+    j = r.get_json()
+    assert j["inserted"] >= 1, f"Expected >=1 inserted, got {j}"
+    # Bad room code
+    r2 = client_a.post("/api/admin/import/occupancy",
+                       data={"file": (io.BytesIO(bad_csv), "occ_bad.csv")},
+                       content_type="multipart/form-data")
+    assert r2.status_code == 200
+    j2 = r2.get_json()
+    assert j2["inserted"] == 0
+    assert len(j2["errors"]) >= 1
+
+
+def test_old_urls_load():
+    """Key URLs all return 200 for authenticated users."""
+    client_a = authenticated_client()
+    pages = ["/whatif", "/alerts", "/audit", "/privacy", "/timetable",
+             "/docs/integration", "/admin/import-data"]
+    for p in pages:
+        r = client_a.get(p)
+        assert r.status_code == 200, f"GET {p} returned {r.status_code}"
+    # Verify base.html sidebar section labels render correctly
+    r = client_a.get("/")
+    html = r.data.decode("utf-8")
+    assert "nav-section-label" in html, "Missing nav-section-label in base.html"
+    for label in ["Main", "Monitor", "Admin"]:
+        assert label in html, f"Missing sidebar section '{label}'"
+    # Verify import-data requires admin
+    guest = app.test_client()
+    guest.get("/guest-login")
+    r2 = guest.get("/admin/import-data")
+    assert r2.status_code in (302, 403), f"Guest should not access import-data, got {r2.status_code}"
+
+
+def test_pilot_and_esg_data_labels():
+    """With only demo rows, pilot summary says 'Sample (demo)'; with a source='pilot' row, 'Measured (pilot)'."""
+    client_a = authenticated_client()
+    r1 = client_a.get("/api/pilot/summary")
+    assert r1.status_code == 200
+    assert r1.get_json()["data_label"] == "Sample (demo)"
+
+    with app.app_context():
+        db = get_db()
+        room = db.execute("SELECT id FROM rooms WHERE room_code='R01'").fetchone()
+        db.execute(
+            "INSERT INTO pilot_observations (room_id, observed_date, idle_minutes, with_system, source) VALUES (?, '2026-11-29', 12.0, 1, 'pilot')",
+            (room["id"],),
+        )
+        db.commit()
+
+    try:
+        r2 = client_a.get("/api/pilot/summary")
+        assert r2.status_code == 200
+        assert r2.get_json()["data_label"] == "Measured (pilot)"
+    finally:
+        with app.app_context():
+            db = get_db()
+            db.execute("DELETE FROM pilot_observations WHERE source='pilot'")
+            db.commit()

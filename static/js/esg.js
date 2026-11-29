@@ -14,12 +14,15 @@
     try {
       const pilotRes = await CP.fetchJson('/api/pilot/summary');
       const badge = document.getElementById('esgSourceBadge');
-      if (badge && pilotRes.has_pilot_data) {
-        badge.textContent = 'Measured (pilot)';
-        badge.style.color = '#10b981';
+      if (badge && pilotRes.data_label) {
+        const isMeasured = pilotRes.data_label === 'Measured (pilot)';
+        badge.textContent = pilotRes.data_label;
+        badge.style.color = isMeasured ? '#10b981' : '#64748b';
         badge.style.fontWeight = 'bold';
         const em = document.getElementById('esgEnergyMeta');
-        if (em) em.textContent = 'Calculated with measured pilot device profiles.';
+        if (em) em.textContent = isMeasured
+          ? 'Calculated with measured pilot device profiles.'
+          : 'Calculated with sample demo device profiles.';
       }
     } catch (_) {}
   } catch (error) {

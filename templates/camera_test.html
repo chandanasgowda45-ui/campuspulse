@@ -75,6 +75,20 @@
     if (isPolling) return;
     isPolling = true;
     hideLoader();
+
+    // Check if hosted or simulated mode: do not poll every 500ms
+    const statConn = document.getElementById('statConnected');
+    const isSimulated = (statConn && statConn.innerText.includes('Simulated')) || window.isHostedSimulated;
+    if (isSimulated) {
+      if (fallbackNotice) {
+        fallbackNotice.style.display = 'block';
+        fallbackNotice.style.background = 'rgba(14, 165, 233, 0.9)';
+        fallbackNotice.innerText = 'Hosted demo: simulated camera';
+      }
+      console.log('[Camera] Hosted simulated mode active - snapshot polling disabled.');
+      return;
+    }
+
     if (fallbackNotice) {
       fallbackNotice.style.display = 'block';
       fallbackNotice.innerText = `Stream fallback: ${reason} (Snapshot polling 500ms)`;
@@ -160,9 +174,22 @@
       const rawEl = document.getElementById('rawStatusJson');
 
       if (statConn) {
-        statConn.innerHTML = data.connected
-          ? '<span style="color:#34d399">● Connected (Live)</span>'
-          : '<span style="color:#f87171">● Disconnected (Simulated)</span>';
+        if (!data.connected || data.mode === 'simulated' || (data.backend && data.backend.includes('simulated'))) {
+          window.isHostedSimulated = true;
+          statConn.innerHTML = '<span style="color:#38bdf8">● Hosted demo: simulated camera</span>';
+          if (fallbackNotice) {
+            fallbackNotice.style.display = 'block';
+            fallbackNotice.style.background = 'rgba(14, 165, 233, 0.9)';
+            fallbackNotice.innerText = 'Hosted demo: simulated camera';
+          }
+          if (pollInterval) {
+            clearInterval(pollInterval);
+            pollInterval = null;
+          }
+        } else {
+          window.isHostedSimulated = false;
+          statConn.innerHTML = '<span style="color:#34d399">● Connected (Live)</span>';
+        }
       }
       if (statBack) {
         statBack.innerText = `${data.mode.toUpperCase()} / ${data.backend || 'None'}`;

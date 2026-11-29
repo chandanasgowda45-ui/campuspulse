@@ -1,0 +1,12 @@
+classroom,subject,start_time,end_time,faculty
+1,Mathematics,09:00,10:00,Faculty A
+2,Physics,09:00,10:30,Faculty B
+3,Digital Systems,10:00,11:30,Faculty C
+4,Computer Networks,11:00,12:30,Faculty D
+5,English,09:30,10:30,Faculty E
+6,Chemistry,12:00,13:30,Faculty F
+7,Electrical Engineering,13:00,14:30,Faculty G
+8,Database Systems,09:00,11:00,Faculty H
+9,Operating Systems,14:00,15:30,Faculty I
+10,Environmental Science,10:30,12:00,Faculty J
+11,Demonstration Session,15:00,16:00,Faculty K
