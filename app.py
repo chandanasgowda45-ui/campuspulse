@@ -257,19 +257,54 @@ def create_app(config_class=Config):
 
     with app.app_context():
         init_db()
-        seed_database(get_db())
+        if os.getenv("APP_ENV", "").lower() != "production":
+            seed_database(get_db())
 
-    # Start camera / YOLO background worker
-    try:
-        from detection.camera_worker import start_camera_worker
-        start_camera_worker(app, interval=2.0)
-    except Exception as exc:
-        logging.getLogger(__name__).warning("Camera worker could not start: %s", exc)
+    @app.before_request
+    def _lazy_start_workers():
+        if request.path == "/healthz":
+            return
+        ensure_background_workers_started(app)
 
     return app
+
+
+_worker_start_lock = __import__("threading").Lock()
+_workers_started = False
+
+
+def ensure_background_workers_started(flask_app):
+    """Start background seed (if production) and camera worker once, lazily."""
+    global _workers_started
+    with _worker_start_lock:
+        if _workers_started:
+            return
+        _workers_started = True
+
+    def _boot():
+        try:
+            if os.getenv("APP_ENV", "").lower() == "production":
+                with flask_app.app_context():
+                    seed_database(get_db())
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Background seed warning: %s", exc)
+        try:
+            from detection.camera_worker import start_camera_worker
+            start_camera_worker(flask_app, interval=2.0)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Camera worker could not start: %s", exc)
+
+    if os.getenv("CAMERA_MODE", "").lower() == "simulated" or os.getenv("ENABLE_WEBCAM", "true").lower() in {"false", "0", "no", "off"}:
+        # In simulated/hosted mode, run seed in background if production, no camera thread needed
+        if os.getenv("APP_ENV", "").lower() == "production":
+            __import__("threading").Thread(target=_boot, daemon=True, name="bg-boot").start()
+        return
+
+    _boot()
 
 
 app = create_app()
 
 if __name__ == "__main__":
+    ensure_background_workers_started(app)
     app.run(host="127.0.0.1", port=5000, debug=app.config.get("DEBUG", False), use_reloader=False, threaded=True)

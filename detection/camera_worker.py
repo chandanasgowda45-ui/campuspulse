@@ -197,9 +197,20 @@ def _generate_placeholder_jpeg(text="No camera feed (simulated mode)"):
     return buf.tobytes() if ret else None
 
 
+def _is_simulated_mode() -> bool:
+    import os
+    cam_mode = os.getenv("CAMERA_MODE", "").strip().lower()
+    enable_webcam = os.getenv("ENABLE_WEBCAM", "true").strip().lower()
+    return cam_mode == "simulated" or enable_webcam in {"false", "0", "no", "off"}
+
+
 def _worker(app, interval: float, room_code: str, preferred_index: int):
     """Background thread function with automatic reconnection and live simulation sync."""
     global _reconnect_requested
+    if _is_simulated_mode():
+        _set("started", True)
+        _set("status", "simulated")
+        return
     import cv2
     base_dir = Path(app.root_path)
     _set("started", True)
@@ -408,6 +419,12 @@ def _worker(app, interval: float, room_code: str, preferred_index: int):
 
 def start_camera_worker(app, interval=2.0):
     """Start the camera worker background thread. Safe to call multiple times."""
+    if _is_simulated_mode():
+        with _state_lock:
+            _state["started"] = True
+            _state["status"] = "simulated"
+        logger.info("Camera worker skipped (CAMERA_MODE=simulated / ENABLE_WEBCAM=false)")
+        return
     with _state_lock:
         if _state["started"]:
             return

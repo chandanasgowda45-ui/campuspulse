@@ -1108,3 +1108,20 @@ def test_ai_diagnose_never_leaks_keys(monkeypatch):
     j = r.get_json()
     assert "providers" in j
     assert any(p["provider"] == "openrouter" and p["key_present"] is True for p in j["providers"])
+
+
+def test_simulated_mode_does_not_import_cv2_or_start_camera_thread():
+    """With CAMERA_MODE=simulated, importing app in a fresh process does not import cv2 or start camera-worker."""
+    import os
+    import subprocess
+    import sys
+    env = os.environ.copy()
+    env["CAMERA_MODE"] = "simulated"
+    env["ENABLE_WEBCAM"] = "false"
+    code = (
+        "import sys, threading, app; "
+        "assert 'cv2' not in sys.modules, 'cv2 imported'; "
+        "assert not any(t.name == 'camera-worker' and t.is_alive() for t in threading.enumerate()), 'camera-worker started'"
+    )
+    res = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, f"Subprocess failed: {res.stderr}"
