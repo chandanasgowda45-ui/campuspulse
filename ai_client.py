@@ -1,10 +1,11 @@
 import logging
 import os
 import re
+from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 logger = logging.getLogger("ai_client")
 
@@ -23,14 +24,14 @@ def _clean_reasoning_and_markdown(text: str) -> str:
     return cleaned.strip()
 
 
-def call_openrouter(prompt: str, system: str = None, api_key: str = None, model: str = None, timeout: int = 45):
+def call_openrouter(prompt: str, system: str = None, api_key: str = None, model: str = None, timeout: int = 10):
     """Call OpenRouter chat completions API."""
-    key = api_key or os.getenv("OPENROUTER_API_KEY", "")
+    key = api_key or os.getenv("OPENROUTER_API_KEY", "") or os.getenv("AI_API_KEY", "")
     if not key:
         raise ValueError("OPENROUTER_API_KEY is not configured")
 
-    mod = model or os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free")
-    url = "https://openrouter.ai/api/v1/chat/completions"
+    mod = model or os.getenv("OPENROUTER_MODEL") or os.getenv("AI_MODEL") or "nvidia/nemotron-3-ultra-550b-a55b:free"
+    url = os.getenv("OPENROUTER_API_URL") or os.getenv("AI_API_URL") or "https://openrouter.ai/api/v1/chat/completions"
 
     messages = []
     if system:
@@ -67,7 +68,7 @@ def call_openrouter(prompt: str, system: str = None, api_key: str = None, model:
     return content
 
 
-def call_gemini(prompt: str, system: str = None, api_key: str = None, model: str = None, timeout: int = 45):
+def call_gemini(prompt: str, system: str = None, api_key: str = None, model: str = None, timeout: int = 10):
     """Call Google Gemini REST API (v1beta) directly via HTTPS, trying x-goog-api-key header or ?key= param."""
     key = api_key or os.getenv("GEMINI_API_KEY", "")
     if not key:
@@ -98,7 +99,8 @@ def call_gemini(prompt: str, system: str = None, api_key: str = None, model: str
     }
 
     # First attempt: header-based authentication (x-goog-api-key)
-    url_no_key = f"https://generativelanguage.googleapis.com/v1beta/models/{mod}:generateContent"
+    base_url = (os.getenv("GEMINI_API_URL") or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+    url_no_key = f"{base_url}/models/{mod}:generateContent"
     headers = {
         "x-goog-api-key": key,
         "Content-Type": "application/json"
@@ -136,7 +138,7 @@ def call_gemini(prompt: str, system: str = None, api_key: str = None, model: str
 
 
 def ask_ai(prompt: str, system: str = None, force_provider: str = None,
-           openrouter_key: str = None, gemini_key: str = None, timeout: int = 45):
+           openrouter_key: str = None, gemini_key: str = None, timeout: int = 10):
     """
     Unified AI query function with automatic fallback.
     Tries OpenRouter first. If it fails for any reason (HTTP error, timeout,
@@ -191,3 +193,40 @@ def ask_ai(prompt: str, system: str = None, force_provider: str = None,
     full_err_message = "All AI providers failed: " + "; ".join(errors)
     logger.error(full_err_message)
     raise AIProviderError(full_err_message)
+
+
+def _classify_http_error(exc: Exception) -> str:
+    msg = str(exc).lower()
+    if "401" in msg or "unauthorized" in msg or "403" in msg:
+        return "unauthorized (401)"
+    if "429" in msg or "rate limit" in msg or "quota" in msg:
+        return "quota or rate limit (429)"
+    if "timeout" in msg or "timed out" in msg:
+        return "timeout"
+    return "network error"
+
+
+def diagnose_providers(timeout: int = 5):
+    """Safely test each configured AI provider with a minimal request. Never returns key values."""
+    results = []
+    or_key = os.getenv("OPENROUTER_API_KEY", "") or os.getenv("AI_API_KEY", "")
+    if not or_key:
+        results.append({"provider": "openrouter", "key_present": False, "status": "not configured"})
+    else:
+        try:
+            call_openrouter("Reply OK", timeout=timeout)
+            results.append({"provider": "openrouter", "key_present": True, "status": "ok"})
+        except Exception as exc:
+            results.append({"provider": "openrouter", "key_present": True, "status": _classify_http_error(exc)})
+
+    gem_key = os.getenv("GEMINI_API_KEY", "")
+    if not gem_key:
+        results.append({"provider": "gemini", "key_present": False, "status": "not configured"})
+    else:
+        try:
+            call_gemini("Reply OK", timeout=timeout)
+            results.append({"provider": "gemini", "key_present": True, "status": "ok"})
+        except Exception as exc:
+            results.append({"provider": "gemini", "key_present": True, "status": _classify_http_error(exc)})
+
+    return results

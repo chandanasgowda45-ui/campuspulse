@@ -139,3 +139,19 @@ CampusPulse is configured for 1-click cloud deployment on Render (or Railway / F
 - **Simulated Metering**: Baseline and active kilowatt consumption are calibrated software models, not physical smart meters.
 - **Single Hardware Camera**: Physical vision tracking is applied to Demonstration Room R11 via local webcam; rooms R01-R10 utilize simulated occupancy schedules.
 - **Appliance Granularity**: Controls discrete device channels (lights, fans, projectors) via virtual software relays rather than individual socket-level IoT relays.
+
+
+## AI Assistant Environment Variables (Local `.env` & Render Environment Tab)
+
+Set these in `.env` (local) or Render's **Environment** tab (optional; if absent, CampusPulse automatically uses database-grounded built-in answers):
+
+- `OPENROUTER_API_KEY`: OpenRouter API key (primary provider)
+- `OPENROUTER_MODEL`: Model ID (default: `nvidia/nemotron-3-ultra-550b-a55b:free`)
+- `OPENROUTER_API_URL`: Endpoint URL (default: `https://openrouter.ai/api/v1/chat/completions`)
+- `GEMINI_API_KEY`: Google Gemini API key (fallback provider)
+- `GEMINI_MODEL`: Gemini model name (default: `gemini-2.5-flash`)
+- `GEMINI_API_URL`: Gemini base URL (default: `https://generativelanguage.googleapis.com/v1beta`)
+- `AI_PROVIDER`: Optional override (`openrouter`, `gemini`, or `fallback`)
+- `AI_MODEL`: Optional generic model override
+
+Admins can safely test connectivity without exposing keys via `GET /api/assistant/diagnose`.

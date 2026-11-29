@@ -892,6 +892,13 @@ def ai():
                     "anomaly_model": anomaly_status()})
 
 
+@api_bp.get("/assistant/diagnose")
+@require_role("admin")
+def assistant_diagnose():
+    from ai_client import diagnose_providers
+    return jsonify({"providers": diagnose_providers()}), 200
+
+
 @api_bp.post("/assistant/chat")
 def assistant_chat():
     payload = request.get_json(silent=True) or {}
@@ -1541,28 +1548,46 @@ def get_insights_forecast():
             })
 
         # Calculate standard deviation of room load to flag 2-sigma anomalies
+        # Require >= 7 distinct days of history, std >= 0.05 kW, and check latest reading
         dev_stats = db.execute("""
             SELECT AVG(power_kw) as mean_kw,
                    AVG(power_kw * power_kw) - (AVG(power_kw) * AVG(power_kw)) as var_kw,
-                   MAX(power_kw) as max_kw
+                   COUNT(DISTINCT date(timestamp)) as days_count
             FROM energy_readings WHERE room_id=?
         """, (r["id"],)).fetchone()
 
-        mean_val = float(dev_stats["mean_kw"] or 0.5)
-        var_val = max(0.001, float(dev_stats["var_kw"] or 0.04))
-        std_val = var_val ** 0.5
-        threshold_2sigma = round(mean_val + (2.0 * std_val), 3)
-        max_seen = round(float(dev_stats["max_kw"] or 0.9), 3)
+        latest_row = db.execute("""
+            SELECT power_kw FROM energy_readings
+            WHERE room_id=? ORDER BY timestamp DESC, id DESC LIMIT 1
+        """, (r["id"],)).fetchone()
 
-        is_anomaly = max_seen > threshold_2sigma and max_seen > 1.2
+        prof = db.execute("""
+            SELECT (fans_count*fan_watts + lights_count*light_watts + projectors_count*projector_watts + standby_watts)/1000.0 as max_kw
+            FROM room_device_profiles WHERE room_id=? ORDER BY id DESC LIMIT 1
+        """, (r["id"],)).fetchone()
+        profile_max_kw = float(prof["max_kw"]) if (prof and prof["max_kw"]) else 0.9
+
+        days_count = int(dev_stats["days_count"] or 0)
+        mean_val = float(dev_stats["mean_kw"] or 0.5)
+        var_val = max(0.0025, float(dev_stats["var_kw"] or 0.0025))
+        std_val = max(0.05, var_val ** 0.5)
+        threshold_2sigma = round(mean_val + (2.0 * std_val), 3)
+        latest_kw = float(latest_row["power_kw"]) if latest_row else 0.0
+        observed_kw = round(min(latest_kw, profile_max_kw), 3)
+
+        is_anomaly = (
+            days_count >= 7
+            and latest_kw > threshold_2sigma
+            and latest_kw > (profile_max_kw * 1.15)
+        )
         if is_anomaly:
             anomalies.append({
                 "room_code": r["room_code"],
                 "room_name": r["name"],
-                "observed_kw": max_seen,
+                "observed_kw": observed_kw,
                 "historical_mean_kw": round(mean_val, 3),
                 "threshold_2sigma": threshold_2sigma,
-                "message": f"High power spike of {max_seen} kW observed (exceeds 2σ baseline of {threshold_2sigma} kW)"
+                "message": f"High power spike of {observed_kw} kW observed (exceeds 2σ baseline of {threshold_2sigma} kW)"
             })
 
         forecasts.append({

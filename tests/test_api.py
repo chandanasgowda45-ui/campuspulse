@@ -1025,3 +1025,86 @@ def test_pilot_and_esg_data_labels():
             db = get_db()
             db.execute("DELETE FROM pilot_observations WHERE source='pilot'")
             db.commit()
+
+
+# ── Anomaly & AI Assistant tests ──────────────────────────────────────────────
+
+def test_anomaly_normal_vs_inflated():
+    """Normal readings give no anomaly; one inflated latest reading gives exactly one."""
+    client_a = authenticated_client()
+    with app.app_context():
+        db = get_db()
+        r1 = db.execute("SELECT id FROM rooms WHERE room_code='R01'").fetchone()
+        # Ensure at least 7 distinct days of normal readings for R01
+        for d in range(1, 8):
+            db.execute(
+                "INSERT INTO energy_readings (room_id, power_kw, estimated_kwh, scheduled, timestamp, source) VALUES (?, 0.85, 0.85, 1, ?, 'demo')",
+                (r1["id"], f"2099-01-0{d} 10:00:00"),
+            )
+        db.commit()
+    res1 = client_a.get("/api/insights/forecast")
+    assert res1.status_code == 200
+    anoms1 = [a for a in res1.get_json()["anomalies"] if a["room_code"] == "R01"]
+    assert len(anoms1) == 0
+
+    with app.app_context():
+        db = get_db()
+        r1 = db.execute("SELECT id FROM rooms WHERE room_code='R01'").fetchone()
+        db.execute(
+            "INSERT INTO energy_readings (room_id, power_kw, estimated_kwh, scheduled, timestamp, source) VALUES (?, 2.5, 2.5, 1, '2099-01-08 11:00:00', 'demo')",
+            (r1["id"],),
+        )
+        db.commit()
+    try:
+        res2 = client_a.get("/api/insights/forecast")
+        assert res2.status_code == 200
+        anoms2 = [a for a in res2.get_json()["anomalies"] if a["room_code"] == "R01"]
+        assert len(anoms2) == 1
+    finally:
+        with app.app_context():
+            db = get_db()
+            db.execute("DELETE FROM energy_readings WHERE timestamp LIKE '2099-01-01%'")
+            db.commit()
+
+
+def test_ai_unconfigured_returns_fallback(monkeypatch):
+    """When all AI providers are unconfigured, chat returns built-in answers with fallback."""
+    for var in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "AI_API_KEY", "AI_PROVIDER"):
+        monkeypatch.delenv(var, raising=False)
+    client_a = authenticated_client()
+    r = client_a.post("/api/assistant/chat", json={"question": "which rooms are occupied?"})
+    assert r.status_code == 200
+    j = r.get_json()
+    assert j.get("fallback") is True
+    assert j.get("answer")
+
+
+def test_ai_provider_exception_still_returns_answer(monkeypatch):
+    """If ask_ai raises an exception, chat still returns a 200 built-in answer."""
+    import ai_client
+    def _boom(*args, **kwargs):
+        raise RuntimeError("401 Unauthorized")
+    monkeypatch.setattr(ai_client, "ask_ai", _boom)
+    client_a = authenticated_client()
+    r = client_a.post("/api/assistant/chat", json={"question": "how much energy did we save?"})
+    assert r.status_code == 200
+    j = r.get_json()
+    assert j.get("fallback") is True
+    assert j.get("answer")
+
+
+def test_ai_diagnose_never_leaks_keys(monkeypatch):
+    """GET /api/assistant/diagnose is admin-only and never leaks API key values."""
+    secret_val = "sk-or-v1-supersecretkey12345"
+    monkeypatch.setenv("OPENROUTER_API_KEY", secret_val)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    import ai_client
+    monkeypatch.setattr(ai_client, "call_openrouter", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("401 Unauthorized")))
+    client_a = authenticated_client()
+    r = client_a.get("/api/assistant/diagnose")
+    assert r.status_code == 200
+    body = r.data.decode("utf-8")
+    assert secret_val not in body
+    j = r.get_json()
+    assert "providers" in j
+    assert any(p["provider"] == "openrouter" and p["key_present"] is True for p in j["providers"])

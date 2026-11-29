@@ -20,3 +20,6 @@ campuspulse-test.db
 app_stdout.log
 app_stderr.log
 
+
+*.before_*
+*.db.*

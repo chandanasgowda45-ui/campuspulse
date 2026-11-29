@@ -724,14 +724,26 @@ class AssistantClient:
 
         from ai_client import ask_ai, AIProviderError
         try:
+            force = os.getenv("AI_PROVIDER", "").strip().lower() or None
+            if force in {"fallback", "none", "builtin"}:
+                raise AIProviderError("Built-in answers selected")
             answer, provider_name = ask_ai(prompt=question, system=system_prompt)
             self.provider = provider_name
             self.model = os.getenv(f"{provider_name.upper()}_MODEL", provider_name)
             return answer, tools_used, False, None
         except Exception as exc:
-            # Fall back to local basic mode
+            # Fall back to local basic mode with a friendly reason
             ans, tools = basic_mode_response(db, question)
-            return ans, tools, True, f"All AI providers failed: {exc}"
+            err_l = str(exc).lower()
+            if "401" in err_l or "unauthorized" in err_l or "403" in err_l:
+                reason = "AI service key rejected; showing built-in answers"
+            elif "429" in err_l or "rate limit" in err_l or "quota" in err_l:
+                reason = "AI service rate-limited; showing built-in answers"
+            elif "not configured" in err_l:
+                reason = "AI provider not configured; showing built-in answers"
+            else:
+                reason = "AI service unavailable; showing built-in answers"
+            return ans, tools, True, reason
 
     def generate(self, question, context):
         """Unified generate method using ask_ai."""
