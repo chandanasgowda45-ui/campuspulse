@@ -313,6 +313,13 @@ def test_role_permissions_and_unauthenticated_api():
 
     viewer = authenticated_client("viewer-test", "viewer-password")
     faculty = authenticated_client("faculty-test", "faculty-password")
+    for js in ("static/js/twin3d.js", "static/js/rooms3d.js"):
+        with open(js, "r", encoding="utf-8") as f:
+            code = f.read()
+        assert "RoomState" in code and "RoomEffects" in code, f"{js} must use RoomState and RoomEffects"
+        assert "roomstate" in code, f"{js} must subscribe to roomstate event"
+        assert "fetch('/api/rooms')" not in code, f"{js} must not poll /api/rooms directly"
+
     admin = authenticated_client()
 
     assert viewer.get("/api/health").status_code == 200
@@ -430,6 +437,13 @@ def test_all_roles_and_protected_state_endpoints():
     unauth = app.test_client()
     viewer = authenticated_client("viewer-test", "viewer-password")
     faculty = authenticated_client("faculty-test", "faculty-password")
+    for js in ("static/js/twin3d.js", "static/js/rooms3d.js"):
+        with open(js, "r", encoding="utf-8") as f:
+            code = f.read()
+        assert "RoomState" in code and "RoomEffects" in code, f"{js} must use RoomState and RoomEffects"
+        assert "roomstate" in code, f"{js} must subscribe to roomstate event"
+        assert "fetch('/api/rooms')" not in code, f"{js} must not poll /api/rooms directly"
+
     admin = authenticated_client()
 
     for path in (
@@ -1210,6 +1224,13 @@ def test_hosted_mode_all_pages_and_get_routes_as_guest_and_admin(monkeypatch):
     """In hosted simulated mode, all pages and GET APIs return 200 for admin and guest (except admin-only)."""
     monkeypatch.setenv("CAMERA_MODE", "simulated")
     monkeypatch.setenv("ENABLE_WEBCAM", "false")
+    for js in ("static/js/twin3d.js", "static/js/rooms3d.js"):
+        with open(js, "r", encoding="utf-8") as f:
+            code = f.read()
+        assert "RoomState" in code and "RoomEffects" in code, f"{js} must use RoomState and RoomEffects"
+        assert "roomstate" in code, f"{js} must subscribe to roomstate event"
+        assert "fetch('/api/rooms')" not in code, f"{js} must not poll /api/rooms directly"
+
     admin = authenticated_client()
     for path in (
         "/", "/rooms", "/rooms-3d", "/twin", "/control", "/welcome", "/about",
@@ -1237,6 +1258,13 @@ def test_hosted_mode_all_pages_and_get_routes_as_guest_and_admin(monkeypatch):
 # ── Phase 1 (Twin Switches) tests ─────────────────────────────────────────────
 
 def test_twin_device_group_master_and_guest_403():
+    for js in ("static/js/twin3d.js", "static/js/rooms3d.js"):
+        with open(js, "r", encoding="utf-8") as f:
+            code = f.read()
+        assert "RoomState" in code and "RoomEffects" in code, f"{js} must use RoomState and RoomEffects"
+        assert "roomstate" in code, f"{js} must subscribe to roomstate event"
+        assert "fetch('/api/rooms')" not in code, f"{js} must not poll /api/rooms directly"
+
     admin = authenticated_client()
     r1 = admin.post("/api/control/room/R01", json={"action": "device_toggle", "device": "fans", "state": "OFF"})
     assert r1.status_code == 200
@@ -1327,6 +1355,13 @@ def test_shared_js_modules_and_unified_device_state():
             html = f.read()
         assert "room_state.js" in html, f"{tpl} missing room_state.js"
         assert "room_effects.js" in html, f"{tpl} missing room_effects.js"
+
+    for js in ("static/js/twin3d.js", "static/js/rooms3d.js"):
+        with open(js, "r", encoding="utf-8") as f:
+            code = f.read()
+        assert "RoomState" in code and "RoomEffects" in code, f"{js} must use RoomState and RoomEffects"
+        assert "roomstate" in code, f"{js} must subscribe to roomstate event"
+        assert "fetch('/api/rooms')" not in code, f"{js} must not poll /api/rooms directly"
 
     admin = authenticated_client()
     admin.post("/api/control/room/R01", json={"action": "device_toggle", "device": "ac", "state": "OFF"})

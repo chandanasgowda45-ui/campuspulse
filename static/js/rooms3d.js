@@ -734,7 +734,7 @@
   // --- DATA POLLING ---
   async function fetchTelemetry() {
     try {
-      const res = await fetch('/api/rooms');
+      const res = await fetch('/api/control/rooms');
       if (!res.ok) return;
       const data = await res.json();
       const list = Array.isArray(data) ? data : (data.rooms || []);
@@ -997,10 +997,13 @@
       if (document.hidden) return;
       checkCameraStatus();
     }, 3000);
-    // Live Telemetry Polling (every 2.5 seconds when tab is active)
-    setInterval(() => {
-      if (document.hidden) return;
-      fetchTelemetry();
-    }, 2500);
+    window.addEventListener('roomstate', () => fetchTelemetry());
   });
 })();
+
+// Shared RoomState & RoomEffects integration
+window.addEventListener('roomstate', (e) => {
+  if (window.RoomState && window.RoomEffects && e.detail && e.detail.rooms) {
+    window._sharedRooms = e.detail.rooms;
+  }
+});

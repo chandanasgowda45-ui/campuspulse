@@ -228,7 +228,9 @@
         camera.position.set(12 - 4 * e, 9.5 - 3 * e, 13 - 4 * e);
       }
       if (teacherArm) teacherArm.rotation.z = Math.sin(Date.now() * 0.005) * 0.45;
-      fans.forEach(f => { f.rotation.y += lowToggle.checked ? 0.05 : 0.14; });
+      const curR = (activeIdx >= 0 && rooms[activeIdx]) ? rooms[activeIdx] : r;
+      const fansOn = (curR.devices && curR.devices.fans) ? (curR.devices.fans === 'ON') : (curR.operating_status === 'ON');
+      if (window.RoomEffects) window.RoomEffects.updateFans(fans, fansOn, lowToggle.checked);
       controls.update();
       renderer.render(scene, camera);
       animId = requestAnimationFrame(animate);
@@ -277,12 +279,12 @@
     }
     r.devices[device] = state;
     openTwinRoom(activeIdx);
-    await fetch(`/api/control/room/${r.room_code}`, {
+    const res = await fetch(`/api/control/room/${r.room_code}`, {
       method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
       body: JSON.stringify({action:'device_toggle', device, state, confirm_privacy})
     });
-    await load();
-    openTwinRoom(activeIdx);
+    const j = await res.json().catch(() => ({}));
+    if (window.RoomState) window.RoomState.notifyChange(r.room_code, j.devices || { [device]: state });
   };
 
   window.twinBackToWall = () => {
@@ -304,12 +306,12 @@
       if (!confirm(`Confirm ${action} on Privacy Zone ${r.room_code}?`)) return;
       confirm_privacy = true;
     }
-    await fetch(`/api/control/room/${r.room_code}`, {
+    const res = await fetch(`/api/control/room/${r.room_code}`, {
       method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
       body: JSON.stringify({action, confirm_privacy})
     });
-    await load();
-    openTwinRoom(activeIdx);
+    const j = await res.json().catch(() => ({}));
+    if (window.RoomState) window.RoomState.notifyChange(r.room_code, j.devices);
   };
 
   window.addEventListener('keydown', e => {
@@ -319,11 +321,12 @@
     if (e.key === 'Escape') twinBackToWall();
   });
 
-  async function load() {
-    const res = await fetch('/api/control/rooms');
-    const data = await res.json();
-    rooms = data.rooms || [];
+  window.addEventListener('roomstate', (e) => {
+    rooms = (e.detail && e.detail.rooms) || [];
     if (activeIdx < 0) renderWall();
+  });
+  if (window.RoomState && window.RoomState.getAll().length) {
+    rooms = window.RoomState.getAll();
+    renderWall();
   }
-  load();
 })();
