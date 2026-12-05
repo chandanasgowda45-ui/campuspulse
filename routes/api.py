@@ -2166,8 +2166,12 @@ def control_rooms_list():
             "ai_status": r["ai_status"] or "OK",
             "occupied": bool(r["occupied"]),
             "occupant_count": int(r["occupant_count"] or 0),
+            "people_count": int(r["occupant_count"] or 0),
             "operating_status": r["operating_status"] or "OFF",
+            "state": r["operating_status"] or "OFF",
+            "relay_state": r["operating_status"] or "OFF",
             "estimated_power_kw": float(r["estimated_power_kw"] or 0.0),
+            "power_kw": float(r["estimated_power_kw"] or 0.0),
             "devices": devices,
         })
     return jsonify({"rooms": rooms_out})

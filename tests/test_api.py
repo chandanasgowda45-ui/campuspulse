@@ -1368,3 +1368,5 @@ def test_shared_js_modules_and_unified_device_state():
     rooms = admin.get("/api/control/rooms").get_json()["rooms"]
     r01 = next(r for r in rooms if r["room_code"] == "R01")
     assert r01["devices"]["ac"] == "OFF"
+    for field in ("room_code", "occupied", "occupant_count", "people_count", "operating_status", "state", "relay_state", "estimated_power_kw", "power_kw", "devices"):
+        assert field in r01, f"/api/control/rooms missing {field}"
