@@ -60,13 +60,17 @@ window.CampusPulse = (() => {
       root.dataset.theme = 'dark';
       return;
     }
-    const savedTheme = localStorage.getItem('campuspulse-theme');
-    if (savedTheme === 'light') root.dataset.theme = 'light';
+    try {
+      const savedTheme = localStorage.getItem('campuspulse-theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') root.dataset.theme = savedTheme;
+    } catch (e) {}
 
     document.getElementById('themeToggle')?.addEventListener('click', () => {
       const isLight = root.dataset.theme === 'light';
-      root.dataset.theme = isLight ? 'dark' : 'light';
-      localStorage.setItem('campuspulse-theme', isLight ? 'dark' : 'light');
+      const next = isLight ? 'dark' : 'light';
+      root.dataset.theme = next;
+      try { localStorage.setItem('campuspulse-theme', next); } catch (e) {}
+      window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: next } }));
     });
 
     const sidebar = document.getElementById('appSidebar');

@@ -2136,6 +2136,7 @@ def control_rooms_list():
         )
         ORDER BY r.room_code
     """).fetchall()
+    from services.relay_gateway import gateway
     now = datetime.now()
     rooms_out = []
     for r in rows:
@@ -2148,6 +2149,10 @@ def control_rooms_list():
             except Exception:
                 pass
         is_on = (r["operating_status"] == "ON")
+        devices = {}
+        for dev in ("lights", "fans", "projector", "ac"):
+            st = gateway.driver.get_state(r["room_code"], dev)
+            devices[dev] = st if st in {"ON", "OFF"} else ("ON" if (is_on and not (dev == "projector" and r["privacy_zone"])) else "OFF")
         rooms_out.append({
             "id": r["id"],
             "room_code": r["room_code"],
@@ -2163,12 +2168,7 @@ def control_rooms_list():
             "occupant_count": int(r["occupant_count"] or 0),
             "operating_status": r["operating_status"] or "OFF",
             "estimated_power_kw": float(r["estimated_power_kw"] or 0.0),
-            "devices": {
-                "lights": "ON" if is_on else "OFF",
-                "fans": "ON" if is_on else "OFF",
-                "projector": "ON" if (is_on and not r["privacy_zone"]) else "OFF",
-                "ac": "ON" if is_on else "OFF",
-            },
+            "devices": devices,
         })
     return jsonify({"rooms": rooms_out})
 

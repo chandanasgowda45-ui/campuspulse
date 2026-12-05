@@ -171,6 +171,15 @@
     background: rgba(0,0,0,0.5);
   }
   .toggle-btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.15);
     color: #e2e8f0;
@@ -208,7 +217,7 @@
     <div class="controls-group">
       <label for="roomSelect" style="font-size:13px;color:#94a3b8;font-weight:600;">View Mode:</label>
       <select id="roomSelect" class="room-select" aria-label="Select Room to inspect">
-        <option value="OVERVIEW">Floorplan Overview (All 11 Rooms)</option>
+        <option value="OVERVIEW">Floorplan Overview (All 14 Rooms)</option>
         {% for room in rooms %}
         <option value="{{ room.room_code }}">{{ room.room_code }} - {{ room.room_name or room.room_code }}</option>
         {% endfor %}
@@ -290,3 +299,9 @@
 <script src="{{ url_for('static', filename='vendor/OrbitControls.js') }}"></script>
 <script src="{{ url_for('static', filename='js/rooms3d.js') }}"></script>
 {% endblock %}
+
+<div style="margin:8px 0;padding:8px 14px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:0.82rem;color:var(--text);">
+  Classic view. <a href="/twin" style="color:var(--accent);font-weight:700;">Use the Digital Twin Wall for the main view &rarr;</a>
+</div>
+<script src="{{ url_for('static', filename='js/room_state.js') }}"></script>
+<script src="{{ url_for('static', filename='js/room_effects.js') }}"></script>

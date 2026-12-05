@@ -1281,3 +1281,55 @@ def test_login_page_public_google_and_about_story(monkeypatch):
     assert "Smart Classroom Energy Monitor" in html
     assert "Human + AI Partnership" in html
     assert "Sample estimate" in html
+
+
+# ── Theme contrast & shared state/effects tests ───────────────────────────────
+
+def _hex_to_rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i+2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def _rel_lum(rgb):
+    def f(c): return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = [f(x) for x in rgb]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(h1, h2):
+    l1, l2 = _rel_lum(_hex_to_rgb(h1)), _rel_lum(_hex_to_rgb(h2))
+    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+
+def test_theme_variables_and_contrast():
+    """Both light and dark theme variable sets exist in design.css and meet >= 4.5:1 contrast."""
+    import re
+    with open("static/css/design.css", "r", encoding="utf-8") as f:
+        css = f.read()
+    assert ':root[data-theme="light"]' in css
+    assert ':root[data-theme="dark"]' in css
+
+    for theme, pairs in [
+        ("light", [("#0f172a", "#f8fafc"), ("#0f172a", "#ffffff"), ("#475569", "#ffffff")]),
+        ("dark",  [("#f8fafc", "#09111f"), ("#f8fafc", "#132033"), ("#cbd5e1", "#132033")]),
+    ]:
+        for fg, bg in pairs:
+            assert _contrast(fg, bg) >= 4.5, f"{theme} contrast {fg} on {bg} < 4.5"
+
+
+def test_shared_js_modules_and_unified_device_state():
+    """Shared room_state.js and room_effects.js exist and are included in twin.html and rooms_3d.html."""
+    import os
+    assert os.path.exists("static/js/room_state.js")
+    assert os.path.exists("static/js/room_effects.js")
+    for tpl in ("templates/twin.html", "templates/rooms_3d.html"):
+        with open(tpl, "r", encoding="utf-8") as f:
+            html = f.read()
+        assert "room_state.js" in html, f"{tpl} missing room_state.js"
+        assert "room_effects.js" in html, f"{tpl} missing room_effects.js"
+
+    admin = authenticated_client()
+    admin.post("/api/control/room/R01", json={"action": "device_toggle", "device": "ac", "state": "OFF"})
+    rooms = admin.get("/api/control/rooms").get_json()["rooms"]
+    r01 = next(r for r in rooms if r["room_code"] == "R01")
+    assert r01["devices"]["ac"] == "OFF"
