@@ -127,7 +127,10 @@ def seed_demo_data(con):
             room_id = room_map[code]
 
             # Timetable: class between 9:00 and 17:00, lunch dip at 12:00-13:00
-            if is_weekday and 9 <= hour < 17:
+            if spec.get("privacy_zone"):
+                occupied = False
+                count = 0
+            elif is_weekday and 9 <= hour < 17:
                 is_lunch = (12 <= hour < 13)
                 if is_lunch:
                     occupied = (random.random() < 0.25)
