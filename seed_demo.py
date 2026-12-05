@@ -295,3 +295,87 @@ if __name__ == "__main__":
     else:
         seed_demo_data(con)
     con.close()
+
+
+def ensure_rooms(con):
+    """Idempotently ensure all 14 rooms (including R12-R14 privacy zones) and their device profiles exist."""
+    cur = con.cursor() if hasattr(con, "cursor") else con
+    now_iso = datetime.datetime.now().isoformat(" ")
+    for spec in ROOM_SPECS:
+        existing = cur.execute("SELECT id FROM rooms WHERE room_code=?", (spec["code"],)).fetchone()
+        if not existing:
+            cur.execute("""INSERT INTO rooms (room_code, name, capacity, block, floor,
+                           data_source, room_type, camera_enabled, privacy_zone, control_mode,
+                           occupied, operating_status, estimated_power_kw)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'OFF', 0.05)""",
+                        (spec["code"], spec["name"], spec["capacity"], spec["block"], spec["floor"],
+                         "PRIVACY_MANUAL" if spec.get("privacy_zone") else ("VIRTUAL DEMO" if spec["code"] == "R11" else "SIMULATED"),
+                         spec.get("room_type", "classroom"), spec.get("camera_enabled", 1),
+                         spec.get("privacy_zone", 0), spec.get("control_mode", "AUTO")))
+    con.commit()
+    room_map = {r[1]: r[0] for r in cur.execute("SELECT id, room_code FROM rooms").fetchall()}
+    for spec in ROOM_SPECS:
+        rid = room_map.get(spec["code"])
+        if rid and not cur.execute("SELECT id FROM room_device_profiles WHERE room_id=?", (rid,)).fetchone():
+            cur.execute("""INSERT INTO room_device_profiles
+                           (room_id, fans_count, fan_watts, lights_count, light_watts,
+                            projectors_count, projector_watts, standby_watts, ac_count, ac_watts, source, updated_at)
+                           VALUES (?, ?, 75.0, ?, 20.0, ?, 250.0, 50.0, ?, 1500.0, 'demo', ?)""",
+                        (rid, spec.get("fans", 2), spec.get("lights", 4), spec.get("projector", 1), spec.get("ac", 1), now_iso))
+    con.commit()
+
+
+def top_up_demo_data(con, now=None):
+    """Fill any gap between the latest source='demo' reading and now (idempotent, never touches live/pilot/real)."""
+    ensure_rooms(con)
+    cur = con.cursor() if hasattr(con, "cursor") else con
+    now_dt = now or datetime.datetime.now()
+    row = cur.execute("SELECT MAX(timestamp) FROM energy_readings WHERE source='demo'").fetchone()
+    max_ts_str = row[0] if row else None
+    if max_ts_str:
+        try:
+            last_dt = datetime.datetime.fromisoformat(str(max_ts_str).replace("T", " "))
+            if (now_dt - last_dt).total_seconds() < 6 * 3600:
+                return 0
+            start_dt = last_dt + datetime.timedelta(minutes=15)
+        except Exception:
+            start_dt = now_dt - datetime.timedelta(days=2)
+    else:
+        start_dt = now_dt - datetime.timedelta(days=2)
+
+    room_rows = cur.execute("SELECT id, room_code, capacity, privacy_zone FROM rooms").fetchall()
+    e_rows, o_rows = [], []
+    t = start_dt
+    while t <= now_dt:
+        is_wk = t.weekday() < 5
+        hr = t.hour
+        in_class = is_wk and (9 <= hr < 17) and not (12 <= hr < 13)
+        for rid, code, cap, priv in room_rows:
+            cap_i = max(1, int(cap or 30))
+            if priv or not in_class:
+                occ = 0
+                cnt = 0
+                p_kw = 0.05
+            else:
+                occ = 1
+                cnt = max(1, min(cap_i, round(cap_i * random.uniform(0.3, 0.85))))
+                p_kw = round(0.85 + random.uniform(-0.05, 0.08), 3)
+            ts = t.strftime("%Y-%m-%d %H:%M:%S")
+            o_rows.append((rid, occ, cnt, 0.95, ts, "demo"))
+            e_rows.append((rid, p_kw, round(p_kw * 0.25, 4), int(in_class), ts,
+                           0.08 if occ else 0.0, 0.15 if occ else 0.0, 0.25 if occ else 0.0,
+                           0.0, 0.0, 0.0, 0.0 if occ else 0.08, 0.0 if occ else 0.15, 0.0 if occ else 0.25, "demo"))
+        step = datetime.timedelta(minutes=15) if (now_dt - t).total_seconds() <= 86400 else datetime.timedelta(hours=1)
+        t += step
+
+    if e_rows:
+        cur.executemany("""INSERT INTO occupancy_readings (room_id, occupied, occupant_count, confidence, timestamp, source)
+                           VALUES (?, ?, ?, ?, ?, ?)""", o_rows)
+        cur.executemany("""INSERT INTO energy_readings
+                           (room_id, power_kw, estimated_kwh, scheduled, timestamp,
+                            lights_kwh, fans_kwh, projector_kwh,
+                            lights_wasted_kwh, fans_wasted_kwh, projector_wasted_kwh,
+                            lights_saved_kwh, fans_saved_kwh, projector_saved_kwh, source)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", e_rows)
+        con.commit()
+    return len(e_rows)

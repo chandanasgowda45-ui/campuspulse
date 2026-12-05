@@ -12,6 +12,8 @@
   let fans = [], clockHands = {};
 
   function glowClass(r) {
+    const map = { saving:'glow-green', active:'glow-teal', waiting:'glow-amber', attention:'glow-orange', wasting:'glow-red', ai_offline:'glow-blue', privacy:'glow-purple' };
+    if (r.status && map[r.status]) return map[r.status];
     if (r.privacy_zone || r.control_mode === 'PRIVACY_MANUAL') return 'glow-purple';
     if (r.ai_status === 'AI_OFFLINE') return 'glow-blue';
     if (r.operating_status === 'ON' && !r.occupied) return 'glow-red';
@@ -36,20 +38,26 @@
   function renderWall() {
     wallEl.innerHTML = rooms.map((r, idx) => {
       const devs = r.devices || {};
+      const isPowerOn = (r.power_state || r.operating_status) === 'ON';
       const dots = ['fans','lights','projector','ac'].map(d => {
         const on = devs[d] === 'ON';
-        return `<span title="${d}: ${on?'ON':'OFF'}" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${on?'#10b981':'#94a3b8'};"></span>`;
+        return `<span title="${d.toUpperCase()}: ${on?'ON':'OFF'}" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${on?'#10b981':'#94a3b8'};"></span>`;
       }).join('');
+      const pill = `<span style="font-size:0.68rem;font-weight:700;padding:2px 6px;border-radius:999px;background:${isPowerOn?'#10b981':'#64748b'};color:#fff;">${isPowerOn?'ON':'OFF'}</span>`;
+      const tip = isPowerOn ? 'Click to turn everything OFF' : 'Click to turn everything ON';
       return `
       <div class="twin-tile ${glowClass(r)}" onclick="window.openTwinRoom(${idx})">
-        <div class="twin-thumb">${svgThumb(r)}</div>
+        <div class="twin-thumb" style="${isPowerOn?'':'filter:saturate(0.35) opacity(0.82);'}">${svgThumb(r)}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:0.9rem;">${r.room_code}</strong>
           <span style="display:flex;gap:4px;align-items:center;">${dots}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:0.76rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.name}</span>
-          <button class="btn-sm" style="padding:2px 6px;font-size:0.7rem;" onclick="event.stopPropagation();window.quickTileToggle('${r.room_code}','${r.operating_status==='ON'?'off':'on'}',${r.privacy_zone})">${r.operating_status==='ON'?'OFF':'ON'}</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+          <span style="font-size:0.74rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.status_label || r.name}</span>
+          <span style="display:flex;gap:4px;align-items:center;">
+            ${pill}
+            <button class="btn-sm" title="${tip}" style="padding:2px 6px;font-size:0.7rem;" onclick="event.stopPropagation();window.quickTileToggle('${r.room_code}','${isPowerOn?'off':'on'}',${r.privacy_zone})">&#x23FB;</button>
+          </span>
         </div>
       </div>`;
     }).join('');

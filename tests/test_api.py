@@ -1370,3 +1370,35 @@ def test_shared_js_modules_and_unified_device_state():
     assert r01["devices"]["ac"] == "OFF"
     for field in ("room_code", "occupied", "occupant_count", "people_count", "operating_status", "state", "relay_state", "estimated_power_kw", "power_kw", "devices"):
         assert field in r01, f"/api/control/rooms missing {field}"
+
+
+# ── Room status, ensure_rooms & top_up_demo_data tests ────────────────────────
+
+def test_compute_room_status_all_cases():
+    from routes.api import compute_room_status
+    off_devs = {"lights": "OFF", "fans": "OFF", "projector": "OFF", "ac": "OFF"}
+    on_devs = {"lights": "ON", "fans": "OFF", "projector": "OFF", "ac": "OFF"}
+    assert compute_room_status({"occupied": False}, off_devs)["status"] == "saving"
+    assert compute_room_status({"occupied": True}, on_devs)["status"] == "active"
+    assert compute_room_status({"occupied": False}, on_devs, vacancy_seconds=100)["status"] == "waiting"
+    assert compute_room_status({"occupied": False}, on_devs, vacancy_seconds=700)["status"] == "wasting"
+    assert compute_room_status({"occupied": True}, off_devs)["status"] == "attention"
+    assert compute_room_status({"ai_status": "AI_OFFLINE"}, off_devs)["status"] == "ai_offline"
+    assert compute_room_status({"privacy_zone": True}, off_devs)["status"] == "privacy"
+
+
+def test_ensure_rooms_and_top_up_demo_data():
+    import seed_demo
+    with app.app_context():
+        db = get_db()
+        seed_demo.ensure_rooms(db)
+        cnt = db.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
+        assert cnt >= 14
+        n1 = seed_demo.top_up_demo_data(db)
+        n2 = seed_demo.top_up_demo_data(db)
+        assert n2 == 0, "top_up_demo_data should be idempotent"
+
+    admin = authenticated_client()
+    r = admin.get("/api/summary?period=daily")
+    assert r.status_code == 200
+    assert len(r.get_json()["rooms"]) >= 14

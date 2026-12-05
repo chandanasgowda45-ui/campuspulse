@@ -2124,6 +2124,38 @@ def _user_can_control_room(db, user, room):
     return False
 
 
+def compute_room_status(room, devices, vacancy_seconds=0, vacancy_threshold=600):
+    """Single source of truth for room status, label, power_state, and mode."""
+    mode = (room.get("control_mode") or ("PRIVACY_MANUAL" if room.get("privacy_zone") else "AUTO")).upper()
+    power_state = "ON" if any(v == "ON" for v in (devices or {}).values()) else "OFF"
+    occupied = bool(room.get("occupied"))
+    if room.get("privacy_zone") or mode == "PRIVACY_MANUAL":
+        return {"status": "privacy", "status_label": "Privacy zone", "power_state": power_state, "mode": "PRIVACY_MANUAL"}
+    if room.get("ai_status") == "AI_OFFLINE":
+        return {"status": "ai_offline", "status_label": "AI offline", "power_state": power_state, "mode": "AI_OFFLINE"}
+    if not occupied and power_state == "OFF":
+        return {"status": "saving", "status_label": "Saving", "power_state": "OFF", "mode": mode}
+    if occupied and power_state == "ON":
+        return {"status": "active", "status_label": "Active", "power_state": "ON", "mode": mode}
+    if not occupied and power_state == "ON":
+        if vacancy_seconds >= vacancy_threshold:
+            return {"status": "wasting", "status_label": "Wasting", "power_state": "ON", "mode": mode}
+        return {"status": "waiting", "status_label": "Waiting delay", "power_state": "ON", "mode": mode}
+    return {"status": "attention", "status_label": "Waiting to switch ON", "power_state": "OFF", "mode": mode}
+
+
+def get_allowed_sources(db):
+    """Return allowed data sources based on data_mode setting ('demo' vs 'live')."""
+    try:
+        row = db.execute("SELECT value FROM settings WHERE key='data_mode'").fetchone()
+        mode = (row["value"] if row else "demo").lower()
+    except Exception:
+        mode = "demo"
+    if mode == "live":
+        return ("real", "live", "pilot")
+    return ("demo", "live")
+
+
 @api_bp.get("/control/rooms")
 @login_required
 def control_rooms_list():
@@ -2153,6 +2185,7 @@ def control_rooms_list():
         for dev in ("lights", "fans", "projector", "ac"):
             st = gateway.driver.get_state(r["room_code"], dev)
             devices[dev] = st if st in {"ON", "OFF"} else ("ON" if (is_on and not (dev == "projector" and r["privacy_zone"])) else "OFF")
+        st_info = compute_room_status(dict(r), devices)
         rooms_out.append({
             "id": r["id"],
             "room_code": r["room_code"],
@@ -2162,6 +2195,10 @@ def control_rooms_list():
             "privacy_zone": bool(r["privacy_zone"]),
             "camera_enabled": bool(r["camera_enabled"]) if r["camera_enabled"] is not None else True,
             "control_mode": mode,
+            "mode": st_info["mode"],
+            "status": st_info["status"],
+            "status_label": st_info["status_label"],
+            "power_state": st_info["power_state"],
             "hold_remaining_min": hold_rem,
             "ai_status": r["ai_status"] or "OK",
             "occupied": bool(r["occupied"]),
