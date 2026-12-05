@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -15,9 +15,13 @@
     </a>
     <nav class="primary-nav" aria-label="Primary navigation">
       <div class="nav-section-label">Main</div>
+      {% if current_user.is_authenticated and current_user.role in ['admin', 'attender'] %}
+      <a href="/control" class="{{ 'active' if request.path == '/control' else '' }}"><span class="nav-icon">&#x1f39b;</span><span>Control Center</span></a>
+      {% endif %}
       <a href="/" class="{{ 'active' if request.path == '/' else '' }}"><span class="nav-icon">&#x2342;</span><span>Dashboard</span></a>
       <a href="/rooms" class="{{ 'active' if request.path == '/rooms' else '' }}"><span class="nav-icon">&#x25a6;</span><span>Rooms</span></a>
       <a href="/rooms-3d" class="{{ 'active' if request.path == '/rooms-3d' else '' }}"><span class="nav-icon">&#x2b21;</span><span>3D View</span></a>
+      <a href="/twin" class="{{ 'active' if request.path == '/twin' else '' }}"><span class="nav-icon">&#x1f3db;</span><span>Digital Twin Wall</span></a>
       <a href="/analytics" class="{{ 'active' if request.path == '/analytics' else '' }}"><span class="nav-icon">&#x232c;</span><span>Analytics</span></a>
       <a href="/ai-insights" class="{{ 'active' if request.path == '/ai-insights' else '' }}"><span class="nav-icon">&#x2726;</span><span>AI Insights</span></a>
       <a href="/esg" class="{{ 'active' if request.path == '/esg' else '' }}"><span class="nav-icon">&#x25cb;</span><span>ESG Reports</span></a>

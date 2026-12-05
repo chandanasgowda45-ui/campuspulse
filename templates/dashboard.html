@@ -199,3 +199,14 @@
 </section>
 {% endblock %}
 {% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}
+
+
+<script src="{{ url_for('static', filename='js/liquid_gauge.js') }}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const el = document.getElementById('liquidGaugeCanvas');
+    if (el && window.renderLiquidGauge) {
+      window.renderLiquidGauge('liquidGaugeCanvas', 12.4, 24.0);
+    }
+  });
+</script>

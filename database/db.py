@@ -297,6 +297,34 @@ def init_db():
             )
         """)
 
+        connection.exec_driver_sql("""
+            CREATE TABLE IF NOT EXISTS user_rooms (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                room_id INTEGER,
+                block VARCHAR(64),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE
+            )
+        """)
+        for col, ctype, default in [
+            ("room_type", "VARCHAR(32)", "'classroom'"),
+            ("camera_enabled", "BOOLEAN", "1"),
+            ("privacy_zone", "BOOLEAN", "0"),
+            ("control_mode", "VARCHAR(32)", "'AUTO'"),
+            ("hold_until", "DATETIME", "NULL"),
+            ("closing_time", "VARCHAR(8)", "'18:30'"),
+            ("ai_status", "VARCHAR(32)", "'OK'"),
+            ("last_ai_heartbeat", "DATETIME", "NULL"),
+        ]:
+            if col not in {c["name"] for c in inspect(engine).get_columns("rooms")}:
+                connection.exec_driver_sql(f"ALTER TABLE rooms ADD COLUMN {col} {ctype} DEFAULT {default}")
+        for col, ctype, default in [
+            ("ac_count", "INTEGER", "1"),
+            ("ac_watts", "FLOAT", "1500.0"),
+        ]:
+            if col not in {c["name"] for c in inspect(engine).get_columns("room_device_profiles")}:
+                connection.exec_driver_sql(f"ALTER TABLE room_device_profiles ADD COLUMN {col} {ctype} DEFAULT {default}")
     inspector = inspect(engine)
     if "energy_readings" in inspector.get_table_names():
         columns = {column["name"] for column in inspector.get_columns("energy_readings")}
@@ -360,8 +388,38 @@ def init_db():
                     f"SET DEFAULT {default}"
                 )
     db = get_db()
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS user_rooms (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            room_id INTEGER,
+            block VARCHAR(64),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE
+        )
+    """)
+    inspector = inspect(engine)
+    room_cols = {c["name"] for c in inspector.get_columns("rooms")}
+    for col, ctype, default in [
+        ("room_type", "VARCHAR(32)", "'classroom'"),
+        ("camera_enabled", "BOOLEAN", "1"),
+        ("privacy_zone", "BOOLEAN", "0"),
+        ("control_mode", "VARCHAR(32)", "'AUTO'"),
+        ("hold_until", "DATETIME", "NULL"),
+        ("closing_time", "VARCHAR(8)", "'18:30'"),
+        ("ai_status", "VARCHAR(32)", "'OK'"),
+        ("last_ai_heartbeat", "DATETIME", "NULL"),
+    ]:
+        if col not in room_cols:
+            db.execute(f"ALTER TABLE rooms ADD COLUMN {col} {ctype} DEFAULT {default}")
+    prof_cols = {c["name"] for c in inspector.get_columns("room_device_profiles")}
+    for col, ctype, default in [
+        ("ac_count", "INTEGER", "1"),
+        ("ac_watts", "FLOAT", "1500.0"),
+    ]:
+        if col not in prof_cols:
+            db.execute(f"ALTER TABLE room_device_profiles ADD COLUMN {col} {ctype} DEFAULT {default}")
     for table_name in ("occupancy_readings", "energy_readings", "audit_log"):
-        inspector = inspect(engine)
         if table_name not in inspector.get_table_names():
             continue
     db.commit()

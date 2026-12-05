@@ -39,3 +39,24 @@
   </div>
 </div>
 {% endblock %}
+
+
+<!-- Phase 4: Why CampusPulse is Different -->
+<section style="margin-top:28px;padding:20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;">
+  <h2>Human + AI Partnership: Why This System Is Different</h2>
+  <p style="color:var(--text-muted);">Unlike camera-only automation, CampusPulse pairs AI occupancy control with human failover and strict privacy zones:</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0;">
+    <div style="padding:12px;border:1px solid var(--border);border-radius:8px;"><strong>1. AI Controls</strong><br><small>Cameras count occupants and cut idle lights, fans, projector &amp; AC.</small></div>
+    <div style="padding:12px;border:1px solid var(--border);border-radius:8px;"><strong>2. Humans Take Over</strong><br><small>One-click manual hold or attender sweep overrides AI anytime.</small></div>
+    <div style="padding:12px;border:1px solid var(--border);border-radius:8px;"><strong>3. AI Resumes</strong><br><small>Expired holds return to AUTO; stale cameras trigger timetable fallback.</small></div>
+    <div style="padding:12px;border:1px solid var(--border);border-radius:8px;"><strong>4. Privacy Zones</strong><br><small>Dean, HOD &amp; staff rooms have zero cameras and human/closing-time control only.</small></div>
+  </div>
+  <table style="width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:12px;">
+    <thead><tr><th style="text-align:left;padding:8px;border-bottom:1px solid var(--border);">Capability</th><th style="text-align:left;padding:8px;border-bottom:1px solid var(--border);">Typical Camera Systems</th><th style="text-align:left;padding:8px;border-bottom:1px solid var(--border);">CampusPulse</th></tr></thead>
+    <tbody>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--border);">Camera failure</td><td style="padding:8px;border-bottom:1px solid var(--border);">Stops saving energy</td><td style="padding:8px;border-bottom:1px solid var(--border);">Marks AI_OFFLINE, alerts attender, runs timetable fallback</td></tr>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--border);">Sensitive offices</td><td style="padding:8px;border-bottom:1px solid var(--border);">Excluded or forced camera</td><td style="padding:8px;border-bottom:1px solid var(--border);">PRIVACY_MANUAL with optional closing-time rule</td></tr>
+      <tr><td style="padding:8px;">Attender workflow</td><td style="padding:8px;">Walks room to room</td><td style="padding:8px;">One-click room, block, or end-of-day sweep</td></tr>
+    </tbody>
+  </table>
+</section>

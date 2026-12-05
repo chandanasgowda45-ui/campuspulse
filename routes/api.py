@@ -2107,3 +2107,144 @@ def reset_pilot_data():
 
 
 
+
+
+def _user_can_control_room(db, user, room):
+    """Admin can control all rooms; attender only assigned rooms/blocks; others read-only."""
+    if user.role == "admin":
+        return True
+    if user.role != "attender":
+        return False
+    rows = db.execute("SELECT room_id, block FROM user_rooms WHERE user_id=?", (user.id,)).fetchall()
+    if not rows:
+        return False
+    for r in rows:
+        if r["room_id"] == room["id"] or (r["block"] and r["block"] == room["block"]):
+            return True
+    return False
+
+
+@api_bp.get("/control/rooms")
+@login_required
+def control_rooms_list():
+    db = get_db()
+    rows = db.execute("""
+        SELECT r.*, o.occupant_count
+        FROM rooms r
+        LEFT JOIN occupancy_readings o ON o.id = (
+            SELECT id FROM occupancy_readings WHERE room_id = r.id ORDER BY timestamp DESC, id DESC LIMIT 1
+        )
+        ORDER BY r.room_code
+    """).fetchall()
+    now = datetime.now()
+    rooms_out = []
+    for r in rows:
+        mode = r["control_mode"] or ("PRIVACY_MANUAL" if r["privacy_zone"] else "AUTO")
+        hold_rem = 0
+        if mode == "MANUAL_HOLD" and r["hold_until"]:
+            try:
+                hu = datetime.fromisoformat(str(r["hold_until"]))
+                hold_rem = max(0, int((hu - now).total_seconds() // 60))
+            except Exception:
+                pass
+        is_on = (r["operating_status"] == "ON")
+        rooms_out.append({
+            "id": r["id"],
+            "room_code": r["room_code"],
+            "name": r["name"],
+            "block": r["block"],
+            "room_type": r["room_type"] or "classroom",
+            "privacy_zone": bool(r["privacy_zone"]),
+            "camera_enabled": bool(r["camera_enabled"]) if r["camera_enabled"] is not None else True,
+            "control_mode": mode,
+            "hold_remaining_min": hold_rem,
+            "ai_status": r["ai_status"] or "OK",
+            "occupied": bool(r["occupied"]),
+            "occupant_count": int(r["occupant_count"] or 0),
+            "operating_status": r["operating_status"] or "OFF",
+            "estimated_power_kw": float(r["estimated_power_kw"] or 0.0),
+            "devices": {
+                "lights": "ON" if is_on else "OFF",
+                "fans": "ON" if is_on else "OFF",
+                "projector": "ON" if (is_on and not r["privacy_zone"]) else "OFF",
+                "ac": "ON" if is_on else "OFF",
+            },
+        })
+    return jsonify({"rooms": rooms_out})
+
+
+@api_bp.post("/control/room/<room_code>")
+@login_required
+def control_single_room(room_code):
+    db = get_db()
+    room = db.execute("SELECT * FROM rooms WHERE room_code=?", (room_code,)).fetchone()
+    if not room:
+        return jsonify({"error": "Room not found"}), 404
+    if not _user_can_control_room(db, current_user, room):
+        return jsonify({"error": "Forbidden: room not assigned"}), 403
+
+    payload = request.get_json(silent=True) or {}
+    action = str(payload.get("action", "")).lower()
+    reason = str(payload.get("reason", "")).strip() or f"Control action: {action}"
+    if room["privacy_zone"] and not payload.get("confirm_privacy"):
+        return jsonify({"error": "Privacy zone requires extra confirmation", "requires_confirmation": True}), 400
+
+    from services.relay_gateway import gateway
+    now = datetime.now()
+    if action in {"off", "on"}:
+        new_st = "OFF" if action == "off" else "ON"
+        for dev in ("lights", "fans", "projector", "ac"):
+            gateway.dispatch_command(db, room_code, room["id"], dev, new_st)
+        db.execute("UPDATE rooms SET operating_status=? WHERE id=?", (new_st, room["id"]))
+    elif action == "hold_off":
+        mins = int(payload.get("hold_minutes", 60))
+        hold_until = (now + timedelta(minutes=mins)).isoformat(" ")
+        for dev in ("lights", "fans", "projector", "ac"):
+            gateway.dispatch_command(db, room_code, room["id"], dev, "OFF")
+        db.execute("UPDATE rooms SET operating_status='OFF', control_mode='MANUAL_HOLD', hold_until=? WHERE id=?", (hold_until, room["id"]))
+    elif action == "release":
+        new_mode = "PRIVACY_MANUAL" if room["privacy_zone"] else "AUTO"
+        db.execute("UPDATE rooms SET control_mode=?, hold_until=NULL WHERE id=?", (new_mode, room["id"]))
+    elif action == "device_toggle":
+        dev = str(payload.get("device", "lights"))
+        st = str(payload.get("state", "OFF")).upper()
+        gateway.dispatch_command(db, room_code, room["id"], dev, st)
+    else:
+        return jsonify({"error": "Invalid action"}), 400
+
+    write_audit_log(db, f"control_{action}", room_id=room["id"], old_value=room["operating_status"],
+                    new_value=action.upper(), source="manual-one-click", details=reason, username=current_user.username)
+    db.commit()
+    return jsonify({"status": "ok", "room_code": room_code, "action": action})
+
+
+@api_bp.post("/control/bulk")
+@login_required
+def control_bulk():
+    if current_user.role not in {"admin", "attender"}:
+        return jsonify({"error": "Forbidden"}), 403
+    db = get_db()
+    payload = request.get_json(silent=True) or {}
+    action = str(payload.get("action", "")).lower()
+    block = payload.get("block")
+    override_occupied = bool(payload.get("override_occupied", False))
+
+    rooms = db.execute("SELECT * FROM rooms ORDER BY room_code").fetchall()
+    from services.relay_gateway import gateway
+    affected = []
+    for r in rooms:
+        if not _user_can_control_room(db, current_user, r):
+            continue
+        if action == "block_off" and block and r["block"] != block:
+            continue
+        if r["occupied"] and not override_occupied:
+            continue
+        for dev in ("lights", "fans", "projector", "ac"):
+            gateway.dispatch_command(db, r["room_code"], r["id"], dev, "OFF")
+        db.execute("UPDATE rooms SET operating_status='OFF' WHERE id=?", (r["id"],))
+        write_audit_log(db, f"bulk_{action}", room_id=r["id"], old_value=r["operating_status"],
+                        new_value="OFF", source="bulk-sweep", details=f"block={block} override={override_occupied}",
+                        username=current_user.username)
+        affected.append(r["room_code"])
+    db.commit()
+    return jsonify({"status": "ok", "affected_rooms": affected, "count": len(affected)})

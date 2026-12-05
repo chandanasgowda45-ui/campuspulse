@@ -12,7 +12,7 @@ from database.models import metadata
 def test_database_has_11_rooms():
     with app.app_context():
         count = get_db().execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
-        assert count == 11
+        assert count == 14
 
 
 def test_existing_database_migrates_columns_without_losing_data(tmp_path):

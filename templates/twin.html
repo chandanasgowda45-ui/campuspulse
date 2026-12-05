@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Digital Twin Wall – CampusPulse{% endblock %}
+{% block heading %}Digital Twin Wall{% endblock %}
+{% block content %}
+<style>
+  .twin-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+  .twin-wall { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; }
+  .twin-tile { background:var(--surface); border:2px solid var(--border); border-radius:12px; padding:10px; cursor:pointer; transition:transform .18s, box-shadow .18s; display:flex; flex-direction:column; gap:6px; }
+  .twin-tile:hover { transform:translateY(-2px); }
+  .glow-green  { border-color:#10b981; box-shadow:0 0 14px rgba(16,185,129,0.22); }
+  .glow-amber  { border-color:#f59e0b; box-shadow:0 0 14px rgba(245,158,11,0.25); }
+  .glow-red    { border-color:#ef4444; box-shadow:0 0 14px rgba(239,68,68,0.28); }
+  .glow-blue   { border-color:#38bdf8; box-shadow:0 0 14px rgba(56,189,248,0.25); }
+  .glow-purple { border-color:#a855f7; box-shadow:0 0 14px rgba(168,85,247,0.25); }
+  .twin-thumb { width:100%; height:110px; border-radius:8px; overflow:hidden; background:#0f172a; display:flex; align-items:center; justify-content:center; }
+  .twin-detail { display:none; position:relative; background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow:hidden; min-height:74vh; }
+  .twin-detail.active { display:grid; grid-template-columns:1fr 300px; }
+  @media(max-width:860px){ .twin-detail.active { grid-template-columns:1fr; } }
+  #twinCanvasWrap { width:100%; height:74vh; position:relative; background:#0b1322; }
+  .twin-side { padding:16px; border-left:1px solid var(--border); display:flex; flex-direction:column; gap:10px; }
+  .twin-nav-bar { display:flex; gap:8px; align-items:center; }
+</style>
+
+<div class="twin-top">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+    <span style="font-size:0.85rem;color:var(--text-muted);">Click any room for live 3D Digital Twin</span>
+    <a href="/rooms-3d" style="font-size:0.82rem;color:var(--accent);">Classic 3D View &rarr;</a>
+  </div>
+  <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;cursor:pointer;">
+    <input type="checkbox" id="lowEffectsToggle"> Low effects
+  </label>
+</div>
+
+<div class="twin-wall" id="twinWall"></div>
+
+<div class="twin-detail" id="twinDetail">
+  <div id="twinCanvasWrap"></div>
+  <div class="twin-side">
+    <div class="twin-nav-bar">
+      <button class="btn-sm" onclick="twinBackToWall()">&larr; Back to wall</button>
+      <button class="btn-sm" onclick="twinStep(-1)">&lsaquo;</button>
+      <button class="btn-sm" onclick="twinStep(1)">&rsaquo;</button>
+    </div>
+    <h3 id="dtTitle" style="margin:4px 0 0;">Room</h3>
+    <div id="dtMeta" style="font-size:0.82rem;color:var(--text-muted);"></div>
+    <div id="dtPrivacyNote" style="display:none;padding:8px;border-radius:8px;background:rgba(168,85,247,0.15);color:#c084fc;font-size:0.8rem;font-weight:600;">
+      &#x1F6AB;&#x1F4F7; No camera, human control only
+    </div>
+    <div id="dtControls" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+      <button class="btn-sm" onclick="dtAction('off')">Turn everything OFF</button>
+      <button class="btn-sm" onclick="dtAction('on')">Turn ON</button>
+      <button class="btn-sm" onclick="dtAction('hold_off')">Hold OFF 1h</button>
+      <button class="btn-sm" onclick="dtAction('release')">Release to AI</button>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='vendor/three.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/OrbitControls.js') }}"></script>
+<script src="{{ url_for('static', filename='js/twin3d.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Attender Control Center – CampusPulse{% endblock %}
+{% block heading %}Attender Control Center{% endblock %}
+{% block content %}
+<style>
+  .ctrl-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 18px; margin-bottom:18px; }
+  .ctrl-stats { display:flex; gap:18px; flex-wrap:wrap; font-size:0.9rem; }
+  .ctrl-stats span strong { color:var(--accent); font-size:1.1rem; }
+  .ctrl-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .ctrl-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:14px; }
+  .rcard { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .rcard-head { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .rcard-title { font-weight:700; font-size:1rem; color:var(--text); }
+  .rcard-sub { font-size:0.78rem; color:var(--text-muted); }
+  .badge { font-size:0.72rem; font-weight:700; padding:3px 8px; border-radius:999px; text-transform:uppercase; }
+  .b-auto { background:rgba(54,215,189,0.16); color:var(--teal); }
+  .b-hold { background:rgba(245,158,11,0.18); color:var(--amber); }
+  .b-priv { background:rgba(168,85,247,0.18); color:#c084fc; }
+  .b-off  { background:rgba(56,189,248,0.18); color:var(--accent); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { font-size:0.74rem; padding:3px 8px; border-radius:6px; border:1px solid var(--border); cursor:pointer; background:var(--bg); color:var(--text); }
+  .chip.on { border-color:var(--teal); color:var(--teal); }
+  .rcard-btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; }
+  .btn-sm { padding:6px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); cursor:pointer; font-size:0.78rem; font-weight:600; }
+  .btn-off { background:var(--red); color:#fff; border-color:var(--red); }
+  .btn-on  { background:var(--teal); color:#09111f; border-color:var(--teal); }
+</style>
+
+<div class="ctrl-bar">
+  <div class="ctrl-stats">
+    <span>Rooms ON: <strong id="cntOn">0</strong></span>
+    <span>Empty &amp; ON: <strong id="cntWaste">0</strong></span>
+    <span>Power Now: <strong id="cntKw">0.0 kW</strong></span>
+  </div>
+  <div class="ctrl-actions">
+    <button class="btn-sm btn-off" onclick="bulkAction('empty_off')">Turn off all empty rooms</button>
+    <button class="btn-sm" onclick="bulkBlock()">Turn off block</button>
+    <button class="btn-sm btn-off" onclick="eodSweep()">End-of-day sweep</button>
+  </div>
+</div>
+
+<div class="ctrl-grid" id="ctrlGrid"></div>
+
+<script>
+const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+let cachedRooms = [];
+
+function modeBadge(r) {
+  if (r.privacy_zone || r.control_mode === 'PRIVACY_MANUAL') return '<span class="badge b-priv">Privacy</span>';
+  if (r.ai_status === 'AI_OFFLINE') return '<span class="badge b-off">AI Offline</span>';
+  if (r.control_mode === 'MANUAL_HOLD') return `<span class="badge b-hold">Manual Hold (${r.hold_remaining_min}m)</span>`;
+  return '<span class="badge b-auto">AI Auto</span>';
+}
+
+async function loadRooms() {
+  const res = await fetch('/api/control/rooms');
+  const data = await res.json();
+  cachedRooms = data.rooms || [];
+  let on = 0, waste = 0, kw = 0;
+  cachedRooms.forEach(r => {
+    if (r.operating_status === 'ON') { on++; if (!r.occupied) waste++; }
+    kw += Number(r.estimated_power_kw || 0);
+  });
+  document.getElementById('cntOn').textContent = on;
+  document.getElementById('cntWaste').textContent = waste;
+  document.getElementById('cntKw').textContent = kw.toFixed(2) + ' kW';
+
+  document.getElementById('ctrlGrid').innerHTML = cachedRooms.map(r => `
+    <div class="rcard">
+      <div class="rcard-head">
+        <div>
+          <div class="rcard-title">${r.room_code} · ${r.name}</div>
+          <div class="rcard-sub">${r.block} · ${r.privacy_zone ? 'No camera' : r.occupant_count + ' people'}</div>
+        </div>
+        ${modeBadge(r)}
+      </div>
+      <div class="chips">
+        ${['lights','fans','projector','ac'].map(d => `<button class="chip ${r.devices[d]==='ON'?'on':''}" onclick="toggleDev('${r.room_code}','${d}','${r.devices[d]==='ON'?'OFF':'ON'}',${r.privacy_zone})">${d.toUpperCase()}: ${r.devices[d]}</button>`).join('')}
+      </div>
+      <div class="rcard-btns">
+        <button class="btn-sm ${r.operating_status==='ON'?'btn-off':'btn-on'}" onclick="roomAction('${r.room_code}','${r.operating_status==='ON'?'off':'on'}',${r.privacy_zone})">${r.operating_status==='ON'?'Turn everything OFF':'Turn ON'}</button>
+        <button class="btn-sm" onclick="roomAction('${r.room_code}','hold_off',${r.privacy_zone})">Hold OFF 1h</button>
+        ${!r.privacy_zone ? `<button class="btn-sm" onclick="roomAction('${r.room_code}','release',false)">Release to AI</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+async function roomAction(code, action, isPriv) {
+  let confirm_privacy = false;
+  if (isPriv) {
+    if (!confirm(`Confirm manual action on Privacy Zone ${code}?`)) return;
+    confirm_privacy = true;
+  }
+  await fetch(`/api/control/room/${code}`, {
+    method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
+    body: JSON.stringify({action, confirm_privacy})
+  });
+  loadRooms();
+}
+
+async function toggleDev(code, device, state, isPriv) {
+  let confirm_privacy = false;
+  if (isPriv) {
+    if (!confirm(`Confirm ${device} ${state} on Privacy Zone ${code}?`)) return;
+    confirm_privacy = true;
+  }
+  await fetch(`/api/control/room/${code}`, {
+    method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
+    body: JSON.stringify({action:'device_toggle', device, state, confirm_privacy})
+  });
+  loadRooms();
+}
+
+async function bulkAction(action, extra={}) {
+  await fetch('/api/control/bulk', {
+    method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
+    body: JSON.stringify({action, ...extra})
+  });
+  loadRooms();
+}
+
+function bulkBlock() {
+  const b = prompt('Enter block name (e.g. A-Block, B-Block):');
+  if (b) bulkAction('block_off', {block: b.trim()});
+}
+
+function eodSweep() {
+  const emptyList = cachedRooms.filter(r => !r.occupied).map(r => r.room_code).join(', ');
+  if (confirm(`End-of-day sweep will turn OFF empty rooms: ${emptyList || 'none'}.\nOccupied rooms are excluded.`)) {
+    bulkAction('eod_sweep', {override_occupied: false});
+  }
+}
+
+loadRooms();
+setInterval(loadRooms, 2500);
+</script>
+{% endblock %}

@@ -1125,3 +1125,110 @@ def test_simulated_mode_does_not_import_cv2_or_start_camera_thread():
     )
     res = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=30)
     assert res.returncode == 0, f"Subprocess failed: {res.stderr}"
+
+
+# ── Phase 1: Human + AI Control System tests ──────────────────────────────────
+
+def test_human_ai_priority_and_manual_hold():
+    from datetime import datetime, timedelta
+    from ai_engine.decision_engine import decide_human_ai
+    now = datetime(2026, 12, 5, 10, 0)
+    # 1. Manual hold blocks AI even if vacant
+    room = {"control_mode": "MANUAL_HOLD", "hold_until": (now + timedelta(minutes=30)).isoformat(" "), "operating_status": "ON"}
+    res = decide_human_ai(room, {"occupied": False, "scheduled": False}, vacancy_seconds=900, now=now)
+    assert res["mode"] == "MANUAL_HOLD"
+    assert res["relay"] == "ON"
+    assert res["hold_expired"] is False
+
+    # 2. Expired hold resumes AI
+    room_exp = {"control_mode": "MANUAL_HOLD", "hold_until": (now - timedelta(minutes=5)).isoformat(" "), "operating_status": "ON"}
+    res2 = decide_human_ai(room_exp, {"occupied": True, "scheduled": False}, now=now)
+    assert res2["hold_expired"] is True
+    assert res2["mode"] == "AUTO"
+    assert res2["relay"] == "ON"
+
+
+def test_human_ai_privacy_zone_and_ai_offline_fallback():
+    from datetime import datetime
+    from ai_engine.decision_engine import decide_human_ai
+    # Privacy zone never uses occupancy
+    priv = {"privacy_zone": True, "control_mode": "PRIVACY_MANUAL", "operating_status": "ON", "closing_time": "18:30"}
+    res_day = decide_human_ai(priv, {"occupied": False, "scheduled": False}, vacancy_seconds=9999, now=datetime(2026, 12, 5, 14, 0))
+    assert res_day["mode"] == "PRIVACY_MANUAL"
+    assert res_day["relay"] == "ON"
+    res_close = decide_human_ai(priv, {"occupied": True, "scheduled": True}, now=datetime(2026, 12, 5, 18, 35))
+    assert res_close["relay"] == "OFF"
+
+    # AI offline > 30s triggers fallback after vacancy delay
+    norm = {"control_mode": "AUTO", "privacy_zone": False, "operating_status": "ON"}
+    res_off = decide_human_ai(norm, {"occupied": True}, vacancy_seconds=700, ai_stale_seconds=45, scheduled=False)
+    assert res_off["ai_offline"] is True
+    assert res_off["relay"] == "OFF"
+
+
+def test_control_bulk_excludes_occupied_and_writes_audit():
+    client_a = authenticated_client()
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE rooms SET occupied=1, operating_status='ON' WHERE room_code='R01'")
+        db.execute("UPDATE rooms SET occupied=0, operating_status='ON' WHERE room_code='R02'")
+        db.commit()
+    r = client_a.post("/api/control/bulk", json={"action": "empty_off", "override_occupied": False})
+    assert r.status_code == 200
+    j = r.get_json()
+    assert "R01" not in j["affected_rooms"]
+    assert "R02" in j["affected_rooms"]
+    with app.app_context():
+        db = get_db()
+        aud = db.execute("SELECT * FROM audit_log WHERE action='bulk_empty_off' ORDER BY id DESC LIMIT 1").fetchone()
+        assert aud is not None
+
+
+def test_attender_only_controls_assigned_rooms():
+    ensure_role_user("attender-p1", "attender-pass", "attender")
+    att = authenticated_client("attender-p1", "attender-pass")
+    with app.app_context():
+        db = get_db()
+        u = db.execute("SELECT id FROM users WHERE username='attender-p1'").fetchone()
+        r1 = db.execute("SELECT id FROM rooms WHERE room_code='R01'").fetchone()
+        db.execute("DELETE FROM user_rooms WHERE user_id=?", (u["id"],))
+        db.execute("INSERT INTO user_rooms (user_id, room_id) VALUES (?, ?)", (u["id"], r1["id"]))
+        db.commit()
+    assert att.post("/api/control/room/R01", json={"action": "off"}).status_code == 200
+    assert att.post("/api/control/room/R02", json={"action": "off"}).status_code == 403
+
+
+def test_phase2_to_5_pages_and_control_api():
+    """Verify /control, /twin, /welcome, /about, and /api/control/rooms return 200."""
+    client_a = authenticated_client()
+    for p in ("/control", "/twin", "/welcome", "/about", "/api/control/rooms"):
+        r = client_a.get(p)
+        assert r.status_code == 200, f"GET {p} returned {r.status_code}"
+
+
+def test_hosted_mode_all_pages_and_get_routes_as_guest_and_admin(monkeypatch):
+    """In hosted simulated mode, all pages and GET APIs return 200 for admin and guest (except admin-only)."""
+    monkeypatch.setenv("CAMERA_MODE", "simulated")
+    monkeypatch.setenv("ENABLE_WEBCAM", "false")
+    admin = authenticated_client()
+    for path in (
+        "/", "/rooms", "/rooms-3d", "/twin", "/control", "/welcome", "/about",
+        "/analytics", "/ai-insights", "/esg", "/alerts", "/audit", "/privacy",
+        "/timetable", "/whatif", "/system-health", "/camera-test", "/camera-browser",
+        "/settings", "/pilot", "/relay-gateway", "/admin/import-data", "/users",
+        "/docs/integration", "/healthz", "/api/control/rooms",
+    ):
+        r = admin.get(path)
+        assert r.status_code == 200, f"Admin GET {path} returned {r.status_code}"
+
+    guest = app.test_client()
+    guest.get("/guest-login")
+    for path in ("/", "/rooms", "/twin", "/control", "/welcome", "/about", "/api/control/rooms", "/healthz"):
+        r = guest.get(path)
+        assert r.status_code == 200, f"Guest GET {path} returned {r.status_code}"
+
+    # Verify liquid_gauge.js and Energy Guardian hero elements exist
+    w_html = admin.get("/welcome").data.decode("utf-8")
+    assert "liquid_gauge.js" in w_html
+    assert "Enter Control Center" in w_html
+    assert "Open Digital Twin" in w_html

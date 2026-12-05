@@ -25,8 +25,11 @@ ROOM_SPECS = [
     {"code": "R07", "name": "Microprocessor Lab", "capacity": 35, "block": "C-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
     {"code": "R08", "name": "Cloud Computing Center", "capacity": 40, "block": "C-Block", "floor": 2, "fans": 2, "lights": 4, "projector": 1},
     {"code": "R09", "name": "IoT & Automation Lab", "capacity": 30, "block": "C-Block", "floor": 3, "fans": 2, "lights": 4, "projector": 1},
-    {"code": "R10", "name": "Advanced Lecture Hall", "capacity": 60, "block": "D-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
-    {"code": "R11", "name": "Virtual Demonstration Room", "capacity": 25, "block": "Demo-Suite", "floor": 1, "fans": 2, "lights": 4, "projector": 1},
+    {"code": "R10", "name": "Advanced Lecture Hall", "capacity": 60, "block": "D-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 1, "ac": 1},
+    {"code": "R11", "name": "Virtual Demonstration Room", "capacity": 25, "block": "Demo-Suite", "floor": 1, "fans": 2, "lights": 4, "projector": 1, "ac": 1},
+    {"code": "R12", "name": "Dean's Office", "capacity": 6, "block": "Admin-Block", "floor": 1, "fans": 1, "lights": 2, "projector": 0, "ac": 1, "room_type": "dean_office", "camera_enabled": 0, "privacy_zone": 1, "control_mode": "PRIVACY_MANUAL"},
+    {"code": "R13", "name": "HOD Office", "capacity": 8, "block": "A-Block", "floor": 1, "fans": 1, "lights": 2, "projector": 0, "ac": 1, "room_type": "office", "camera_enabled": 0, "privacy_zone": 1, "control_mode": "PRIVACY_MANUAL"},
+    {"code": "R14", "name": "Staff Room", "capacity": 20, "block": "B-Block", "floor": 1, "fans": 2, "lights": 4, "projector": 0, "ac": 1, "room_type": "staff_room", "camera_enabled": 0, "privacy_zone": 1, "control_mode": "PRIVACY_MANUAL"},
 ]
 
 
@@ -131,7 +134,7 @@ def seed_demo_data(con):
                     count = random.randint(2, 6) if occupied else 0
                 else:
                     occupied = (random.random() < 0.85)
-                    count = random.randint(12, spec["capacity"]) if occupied else 0
+                    count = random.randint(min(12, spec["capacity"]), max(1, spec["capacity"])) if occupied else 0
             else:
                 occupied = (random.random() < 0.05)
                 count = random.randint(1, 4) if occupied else 0

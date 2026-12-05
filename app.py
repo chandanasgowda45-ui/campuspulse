@@ -138,6 +138,16 @@ def create_app(config_class=Config):
             return jsonify({"error": "Unauthorized"}), 403
         return render_template("relay_gateway.html")
 
+    @app.route("/control")
+    @login_required
+    def control_center_page():
+        return render_template("control.html")
+
+    @app.route("/twin")
+    @login_required
+    def digital_twin_page():
+        return render_template("twin.html")
+
     @app.route("/admin/import-data")
     @login_required
     def import_data_page():
