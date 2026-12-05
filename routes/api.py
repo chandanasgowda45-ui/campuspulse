@@ -2195,7 +2195,11 @@ def control_single_room(room_code):
         new_st = "OFF" if action == "off" else "ON"
         for dev in ("lights", "fans", "projector", "ac"):
             gateway.dispatch_command(db, room_code, room["id"], dev, new_st)
-        db.execute("UPDATE rooms SET operating_status=? WHERE id=?", (new_st, room["id"]))
+        if room["privacy_zone"]:
+            db.execute("UPDATE rooms SET operating_status=? WHERE id=?", (new_st, room["id"]))
+        else:
+            hold_until = (now + timedelta(minutes=60)).isoformat(" ")
+            db.execute("UPDATE rooms SET operating_status=?, control_mode='MANUAL_HOLD', hold_until=? WHERE id=?", (new_st, hold_until, room["id"]))
     elif action == "hold_off":
         mins = int(payload.get("hold_minutes", 60))
         hold_until = (now + timedelta(minutes=mins)).isoformat(" ")
@@ -2209,13 +2213,18 @@ def control_single_room(room_code):
         dev = str(payload.get("device", "lights"))
         st = str(payload.get("state", "OFF")).upper()
         gateway.dispatch_command(db, room_code, room["id"], dev, st)
+        if not room["privacy_zone"]:
+            hold_until = (now + timedelta(minutes=60)).isoformat(" ")
+            db.execute("UPDATE rooms SET control_mode='MANUAL_HOLD', hold_until=? WHERE id=?", (hold_until, room["id"]))
     else:
         return jsonify({"error": "Invalid action"}), 400
 
     write_audit_log(db, f"control_{action}", room_id=room["id"], old_value=room["operating_status"],
-                    new_value=action.upper(), source="manual-one-click", details=reason, username=current_user.username)
+                    new_value=action.upper(), source="manual-one-click",
+                    details=f"device={payload.get('device', 'all')} {reason}", username=current_user.username)
     db.commit()
-    return jsonify({"status": "ok", "room_code": room_code, "action": action})
+    devices = {d: gateway.driver.get_state(room_code, d) for d in ("lights", "fans", "projector", "ac")}
+    return jsonify({"status": "ok", "room_code": room_code, "action": action, "devices": devices})
 
 
 @api_bp.post("/control/bulk")

@@ -53,3 +53,13 @@
 </section>
 {% endblock %}
 {% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/settings.js') }}"></script>{% endblock %}
+
+
+<section style="margin-top:20px;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;">
+  <h3 style="margin-top:0;">Google OAuth Redirect URI</h3>
+  <p style="font-size:0.85rem;color:var(--text-muted);margin:0;">
+    Register this exact redirect URI in Google Cloud Console:
+    <code>{{ request.url_root.rstrip('/') }}/auth/google/callback</code>
+    (locally: <code>http://127.0.0.1:5000/auth/google/callback</code>).
+  </p>
+</section>

@@ -1232,3 +1232,52 @@ def test_hosted_mode_all_pages_and_get_routes_as_guest_and_admin(monkeypatch):
     assert "liquid_gauge.js" in w_html
     assert "Enter Control Center" in w_html
     assert "Open Digital Twin" in w_html
+
+
+# ── Phase 1 (Twin Switches) tests ─────────────────────────────────────────────
+
+def test_twin_device_group_master_and_guest_403():
+    admin = authenticated_client()
+    r1 = admin.post("/api/control/room/R01", json={"action": "device_toggle", "device": "fans", "state": "OFF"})
+    assert r1.status_code == 200
+    assert r1.get_json()["devices"]["fans"] == "OFF"
+
+    r2 = admin.post("/api/control/room/R01", json={"action": "off"})
+    assert r2.status_code == 200
+    assert all(v == "OFF" for v in r2.get_json()["devices"].values())
+
+    guest = app.test_client()
+    guest.get("/guest-login")
+    assert guest.post("/api/control/room/R01", json={"action": "off"}).status_code == 403
+
+    with app.app_context():
+        aud = get_db().execute("SELECT * FROM audit_log WHERE action='control_off' ORDER BY id DESC LIMIT 1").fetchone()
+        assert aud is not None
+
+
+def test_light_theme_css_variables_defined():
+    """Main stylesheet defines light theme CSS variables and base.html has no hardcoded dark page bg."""
+    with open("static/css/design.css", "r", encoding="utf-8") as f:
+        css = f.read()
+    assert "--bg: #f8fafc;" in css
+    assert "--surface: #ffffff;" in css
+    assert "--text: #0f172a;" in css
+    with open("templates/base.html", "r", encoding="utf-8") as f:
+        html = f.read()
+    assert "background:#09111f" not in html
+
+
+# ── Phase 3 (Login + Google + About story) tests ──────────────────────────────
+
+def test_login_page_public_google_and_about_story(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_CLIENT_SECRET", raising=False)
+    c = app.test_client()
+    r = c.get("/login")
+    assert r.status_code == 200
+    html = r.data.decode("utf-8")
+    assert "googleLoginBtn" in html
+    assert "Google sign-in is not configured" in html
+    assert "Smart Classroom Energy Monitor" in html
+    assert "Human + AI Partnership" in html
+    assert "Sample estimate" in html

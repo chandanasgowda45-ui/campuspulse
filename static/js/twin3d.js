@@ -34,16 +34,25 @@
   }
 
   function renderWall() {
-    wallEl.innerHTML = rooms.map((r, idx) => `
+    wallEl.innerHTML = rooms.map((r, idx) => {
+      const devs = r.devices || {};
+      const dots = ['fans','lights','projector','ac'].map(d => {
+        const on = devs[d] === 'ON';
+        return `<span title="${d}: ${on?'ON':'OFF'}" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${on?'#10b981':'#94a3b8'};"></span>`;
+      }).join('');
+      return `
       <div class="twin-tile ${glowClass(r)}" onclick="window.openTwinRoom(${idx})">
         <div class="twin-thumb">${svgThumb(r)}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:0.9rem;">${r.room_code}</strong>
-          <span style="font-size:0.72rem;color:var(--text-muted);">${r.control_mode}</span>
+          <span style="display:flex;gap:4px;align-items:center;">${dots}</span>
         </div>
-        <div style="font-size:0.78rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.name}</div>
-      </div>
-    `).join('');
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.76rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.name}</span>
+          <button class="btn-sm" style="padding:2px 6px;font-size:0.7rem;" onclick="event.stopPropagation();window.quickTileToggle('${r.room_code}','${r.operating_status==='ON'?'off':'on'}',${r.privacy_zone})">${r.operating_status==='ON'?'OFF':'ON'}</button>
+        </div>
+      </div>`;
+    }).join('');
   }
 
   function disposeScene() {
@@ -233,9 +242,47 @@
     wallEl.style.display = 'none';
     detailEl.classList.add('active');
     document.getElementById('dtTitle').textContent = `${r.room_code} · ${r.name}`;
-    document.getElementById('dtMeta').textContent = `${r.block} · Mode: ${r.control_mode} · ${r.operating_status}`;
+    const holdTxt = r.control_mode === 'MANUAL_HOLD' ? ` (${r.hold_remaining_min}m)` : '';
+    document.getElementById('dtMeta').textContent = `${r.block} · Mode: ${r.control_mode}${holdTxt} · ${r.operating_status}`;
     document.getElementById('dtPrivacyNote').style.display = r.privacy_zone ? 'block' : 'none';
+    const devs = r.devices || {};
+    const devWrap = document.getElementById('dtDeviceBtns');
+    if (devWrap) {
+      devWrap.innerHTML = ['fans','lights','projector','ac'].map(d => {
+        const on = devs[d] === 'ON';
+        return `<button class="btn-sm" onclick="window.dtDevToggle('${d}','${on?'OFF':'ON'}')">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${on?'#10b981':'#94a3b8'};margin-right:4px;"></span>${d.toUpperCase()}: ${on?'ON':'OFF'}
+        </button>`;
+      }).join('');
+    }
     buildRoomScene(r);
+  };
+
+  window.quickTileToggle = async (code, action, isPriv) => {
+    if (isPriv && !confirm(`Confirm ${action} on Privacy Zone ${code}?`)) return;
+    await fetch(`/api/control/room/${code}`, {
+      method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
+      body: JSON.stringify({action, confirm_privacy: !!isPriv})
+    });
+    await load();
+  };
+
+  window.dtDevToggle = async (device, state) => {
+    if (activeIdx < 0) return;
+    const r = rooms[activeIdx];
+    let confirm_privacy = false;
+    if (r.privacy_zone) {
+      if (!confirm(`Confirm ${device} ${state} on Privacy Zone ${r.room_code}?`)) return;
+      confirm_privacy = true;
+    }
+    r.devices[device] = state;
+    openTwinRoom(activeIdx);
+    await fetch(`/api/control/room/${r.room_code}`, {
+      method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
+      body: JSON.stringify({action:'device_toggle', device, state, confirm_privacy})
+    });
+    await load();
+    openTwinRoom(activeIdx);
   };
 
   window.twinBackToWall = () => {
