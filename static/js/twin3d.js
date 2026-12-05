@@ -20,16 +20,16 @@
   }
 
   function svgThumb(r) {
-    const wall = r.privacy_zone ? '#4c1d95' : (r.operating_status === 'ON' ? '#1e3a5f' : '#0f172a');
-    const floor = r.operating_status === 'ON' ? '#b45309' : '#451a03';
+    const wall = r.privacy_zone ? '#7c3aed' : (r.operating_status === 'ON' ? '#0284c7' : '#94a3b8');
+    const floor = r.operating_status === 'ON' ? '#d97706' : '#cbd5e1';
     const people = r.privacy_zone ? '&#x1F6AB;&#x1F4F7;' : `&#x1F465; ${r.occupant_count}`;
     return `<svg viewBox="0 0 200 100" width="100%" height="100%">
-      <rect width="200" height="100" fill="#09111f"/>
+      <rect width="200" height="100" fill="#e0f2fe"/>
       <polygon points="20,75 100,95 180,75 100,55" fill="${floor}"/>
       <polygon points="20,75 20,25 100,5 100,55" fill="${wall}"/>
       <polygon points="100,55 100,5 180,25 180,75" fill="${wall}" opacity="0.85"/>
       <rect x="45" y="25" width="35" height="18" fill="#166534" rx="2"/>
-      <text x="100" y="92" text-anchor="middle" fill="#e2e8f0" font-size="10">${people}</text>
+      <text x="100" y="92" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="bold">${people}</text>
     </svg>`;
   }
 
@@ -91,7 +91,7 @@
     renderer.setSize(w, h);
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1322);
+    scene.background = new THREE.Color(0xe0f2fe);
     camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
     camera.position.set(12, 9.5, 13);
     controls = new THREE.OrbitControls(camera, renderer.domElement);

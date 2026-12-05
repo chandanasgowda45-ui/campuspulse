@@ -45,7 +45,7 @@ window.renderLiquidGauge = function (canvasId, savedKwh, baselineKwh) {
     ctx.restore();
 
     // Label
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(`${(Number(savedKwh) || 0).toFixed(1)} kWh saved`, w / 2, h - 6);

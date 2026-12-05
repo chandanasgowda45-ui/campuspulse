@@ -12,11 +12,11 @@
   .glow-red    { border-color:#ef4444; box-shadow:0 0 14px rgba(239,68,68,0.28); }
   .glow-blue   { border-color:#38bdf8; box-shadow:0 0 14px rgba(56,189,248,0.25); }
   .glow-purple { border-color:#a855f7; box-shadow:0 0 14px rgba(168,85,247,0.25); }
-  .twin-thumb { width:100%; height:110px; border-radius:8px; overflow:hidden; background:#0f172a; display:flex; align-items:center; justify-content:center; }
+  .twin-thumb { width:100%; height:110px; border-radius:8px; overflow:hidden; background:var(--bg-soft); display:flex; align-items:center; justify-content:center; }
   .twin-detail { display:none; position:relative; background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow:hidden; min-height:74vh; }
   .twin-detail.active { display:grid; grid-template-columns:1fr 300px; }
   @media(max-width:860px){ .twin-detail.active { grid-template-columns:1fr; } }
-  #twinCanvasWrap { width:100%; height:74vh; position:relative; background:#0b1322; }
+  #twinCanvasWrap { width:100%; height:74vh; position:relative; background:linear-gradient(135deg, #e0f2fe, #f0f9ff); }
   .twin-side { padding:16px; border-left:1px solid var(--border); display:flex; flex-direction:column; gap:10px; }
   .twin-nav-bar { display:flex; gap:8px; align-items:center; }
 </style>

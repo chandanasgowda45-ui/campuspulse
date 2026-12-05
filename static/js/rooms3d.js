@@ -50,12 +50,12 @@
 
   // Materials Cache
   const materials = {
-    floor: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }),
+    floor: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 }),
     wall: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9, transparent: true, opacity: 0.85 }),
     frontWall: new THREE.MeshStandardMaterial({ color: 0x334155, transparent: true, opacity: 0.25 }),
-    board: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 }),
+    board: new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.5 }),
     desk: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 }),
-    chair: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 }),
+    chair: new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 }),
     fan: new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.3 }),
     lightOff: new THREE.MeshStandardMaterial({ color: 0x334155 }),
     lightOn: new THREE.MeshBasicMaterial({ color: 0xffffff }),
@@ -67,7 +67,7 @@
       side: THREE.DoubleSide
     }),
     person: new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.5 }),
-    blueprintBg: 0x0a192f,
+    blueprintBg: 0xe0f2fe,
     blueprintLine: new THREE.LineBasicMaterial({ color: 0x64748b, linewidth: 1 }),
     blueprintHighlight: new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 })
   };
@@ -80,7 +80,7 @@
 
     // 1. Scene
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x080d1a);
+    scene.background = new THREE.Color(0xe0f2fe);
 
     // 2. Camera (Perspective default)
     camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 500);
@@ -582,7 +582,7 @@
 
     if (currentViewMode !== 'BLUEPRINT') {
       blueprintGroup.visible = false;
-      scene.background = new THREE.Color(0x080d1a);
+      scene.background = new THREE.Color(0xe0f2fe);
       return;
     }
 
@@ -954,7 +954,7 @@
           updateBlueprintView();
         } else {
           blueprintGroup.visible = false;
-          scene.background = new THREE.Color(0x080d1a);
+          scene.background = new THREE.Color(0xe0f2fe);
           if (selectedRoomCode === 'OVERVIEW') {
             overviewGroup.visible = true;
             singleRoomGroup.visible = false;
