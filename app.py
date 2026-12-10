@@ -276,6 +276,11 @@ def create_app(config_class=Config):
         logging.getLogger("csp").warning("CSP violation: %s", request.get_data(as_text=True)[:1000])
         return "", 204
 
+    @app.route("/robots.txt")
+    def robots_txt():
+        from flask import Response
+        return Response("User-agent: *\nAllow: /\n", mimetype="text/plain")
+
     @app.route("/healthz")
     def healthz():
         return jsonify({"status": "ok", "app": "CampusPulse", "mode": "deployment-ready"}), 200

@@ -1740,3 +1740,25 @@ def test_dashboard_kpi_has_calculation_drawer():
     admin = authenticated_client()
     html = admin.get("/about-data").data.decode("utf-8")
     assert "How is Idle kWh Saved calculated?" in html
+
+
+# ── Stage 3 & 4 tests ─────────────────────────────────────────────────────────
+
+def test_extend_hold_guest_403_and_admin_200():
+    guest = app.test_client()
+    guest.get("/guest-login")
+    assert guest.post("/api/control/room/R12", json={"action": "hold_off", "confirm_privacy": True}).status_code == 403
+
+    admin = authenticated_client()
+    r = admin.post("/api/control/room/R12", json={"action": "hold_off", "confirm_privacy": True})
+    assert r.status_code == 200
+
+
+def test_robots_txt_allows_all_and_landing_og_tags():
+    c = app.test_client()
+    r = c.get("/robots.txt")
+    assert r.status_code == 200
+    assert b"Allow: /" in r.data
+    html = c.get("/").data.decode("utf-8")
+    assert 'name="description"' in html
+    assert 'property="og:title"' in html
