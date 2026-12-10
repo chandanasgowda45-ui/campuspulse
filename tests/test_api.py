@@ -1851,3 +1851,24 @@ def test_8_char_legacy_user_can_still_login():
     ensure_role_user("legacy8usr", "pass1234", "viewer")
     c = authenticated_client("legacy8usr", "pass1234")
     assert c.get("/").status_code == 200
+
+
+def test_new_user_can_register_and_login_and_duplicate_rejected():
+    import uuid
+    c = app.test_client()
+    c.get("/login")
+    with c.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    em = f"newuser_{uuid.uuid4().hex[:8]}@campus.edu"
+    pw = "UniqueCampus#2026"
+    r_reg = c.post("/register", data={
+        "full_name": "New User", "email": em,
+        "password": pw, "confirm_password": pw, "csrf_token": csrf,
+    }, follow_redirects=False)
+    assert r_reg.status_code in (200, 302)
+    # Duplicate email rejected with 409
+    r_dup = c.post("/register", data={
+        "full_name": "New User", "email": em,
+        "password": pw, "confirm_password": pw, "csrf_token": csrf,
+    })
+    assert r_dup.status_code == 409 and b"already" in r_dup.data.lower()

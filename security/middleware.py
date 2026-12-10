@@ -42,7 +42,7 @@ def register_security_middleware(app: Flask) -> None:
     @app.before_request
     def enforce_guest_session_and_readonly() -> Optional[object]:
         if (
-            request.path in {"/healthz", "/csp-report", "/login", "/guest-login", "/favicon.ico"}
+            request.path in {"/healthz", "/csp-report", "/login", "/register", "/guest-login", "/favicon.ico"}
             or request.path.startswith("/static/")
             or request.path.startswith("/socket.io/")
         ):
