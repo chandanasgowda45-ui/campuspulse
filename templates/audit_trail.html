@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Audit Trail – {{ app_name }}{% endblock %}
+{% block heading %}Audit Trail{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+  <span style="color:var(--text-muted);font-size:0.88rem;">
+    {% if current_user.role == 'admin' %}Full audit log (admin view){% else %}Redacted audit log (guest view){% endif %}
+  </span>
+  {% if current_user.role == 'admin' %}
+  <a href="/api/audit/export.csv" class="btn-sm" style="text-decoration:none;">Export CSV</a>
+  {% endif %}
+</div>
+<div style="overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;">
+  <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
+    <thead>
+      <tr>
+        <th style="padding:10px;text-align:left;border-bottom:1px solid var(--border);">Timestamp</th>
+        <th style="padding:10px;text-align:left;border-bottom:1px solid var(--border);">Room</th>
+        <th style="padding:10px;text-align:left;border-bottom:1px solid var(--border);">Action</th>
+        <th style="padding:10px;text-align:left;border-bottom:1px solid var(--border);">Actor</th>
+        <th style="padding:10px;text-align:left;border-bottom:1px solid var(--border);">Category</th>
+        <th style="padding:10px;text-align:left;border-bottom:1px solid var(--border);">Result</th>
+      </tr>
+    </thead>
+    <tbody id="auditTrailBody">
+      <tr><td colspan="6" style="padding:12px;">Loading&hellip;</td></tr>
+    </tbody>
+  </table>
+</div>
+<script>
+fetch('/api/audit/public').then(r => r.json()).then(d => {
+  const rows = d.entries || [];
+  document.getElementById('auditTrailBody').innerHTML = rows.map(e => `
+    <tr>
+      <td style="padding:8px 10px;border-bottom:1px solid var(--border);">${e.timestamp || ''}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid var(--border);">${e.room_code}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid var(--border);">${e.action}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid var(--border);">${e.actor}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid var(--border);">${e.category}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid var(--border);">${e.result || ''}</td>
+    </tr>`).join('') || '<tr><td colspan="6" style="padding:12px;">No entries.</td></tr>';
+});
+</script>
+{% endblock %}

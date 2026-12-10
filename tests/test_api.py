@@ -1762,3 +1762,39 @@ def test_robots_txt_allows_all_and_landing_og_tags():
     html = c.get("/").data.decode("utf-8")
     assert 'name="description"' in html
     assert 'property="og:title"' in html
+
+
+# ── Final cleanup new tests ───────────────────────────────────────────────────
+
+def test_audit_trail_page_guest_redacted_and_admin_csv_export():
+    guest = app.test_client()
+    guest.get("/guest-login")
+    r_g = guest.get("/audit-trail")
+    assert r_g.status_code == 200
+    assert b"Export CSV" not in r_g.data
+    admin = authenticated_client()
+    r_a = admin.get("/audit-trail")
+    assert r_a.status_code == 200
+    assert b"Export CSV" in r_a.data
+
+
+def test_control_page_has_kpi_drawers_and_chart_metadata():
+    admin = authenticated_client()
+    html = admin.get("/control").data.decode("utf-8")
+    assert "How is this calculated?" in html
+    assert "kW" in html
+
+
+def test_hold_expiry_mocked_clock_ai_resumed():
+    from datetime import datetime, timedelta
+    from ai_engine.decision_engine import decide_human_ai
+    now = datetime(2026, 12, 10, 12, 0)
+    room = {"control_mode": "MANUAL_HOLD", "hold_until": (now - timedelta(seconds=1)).isoformat(" "), "operating_status": "ON"}
+    res = decide_human_ai(room, {"occupied": True}, now=now)
+    assert res["hold_expired"] is True and res["mode"] == "AUTO"
+
+
+def test_accessibility_lang_attribute():
+    c = app.test_client()
+    html = c.get("/").data.decode("utf-8")
+    assert 'lang="en"' in html

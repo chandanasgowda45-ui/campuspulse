@@ -200,3 +200,12 @@ def public_audit_trail():
             "category": category,
         })
     return jsonify({"entries": items})
+
+
+@reports_bp.route("/audit-trail")
+def audit_trail_page():
+    from flask_login import current_user
+    from flask import redirect, url_for
+    if not current_user.is_authenticated:
+        return redirect(url_for("auth.login"))
+    return render_template("audit_trail.html")

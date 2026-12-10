@@ -7,7 +7,7 @@ from flask_login import current_user, logout_user
 
 GUEST_ALLOWED_PAGES = frozenset({
     "/", "/control", "/twin", "/rooms", "/rooms-3d", "/welcome", "/about",
-    "/about-data", "/privacy-limitations",
+    "/about-data", "/privacy-limitations", "/audit-trail",
     "/analytics", "/ai-insights", "/esg", "/alerts", "/privacy", "/timetable",
     "/whatif", "/system-health", "/docs/integration", "/logout",
 })

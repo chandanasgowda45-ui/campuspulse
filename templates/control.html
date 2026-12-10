@@ -32,6 +32,10 @@
     <span>Empty &amp; ON: <strong id="cntWaste">0</strong></span>
     <span>Power Now: <strong id="cntKw">0.0 kW</strong> <small class="badge b-auto">Estimated</small></span>
   </div>
+  <details style="font-size:0.78rem;color:var(--text-muted);">
+    <summary style="cursor:pointer;font-weight:700;">How is this calculated?</summary>
+    <span>Power (kW) sums estimated room loads; idle kWh saved = (idle_min/60) * room_kw.</span>
+  </details>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
     <input id="ctrlSearch" type="search" placeholder="Search rooms..." aria-label="Search rooms" oninput="renderRooms()" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
     <select id="ctrlStatusFilter" aria-label="Filter by status" onchange="renderRooms()" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
