@@ -210,3 +210,12 @@
     }
   });
 </script>
+
+<details style="margin-top:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:10px;">
+  <summary style="cursor:pointer;font-weight:700;font-size:0.85rem;">How is this calculated? (Simulated / Estimated)</summary>
+  <p style="margin:6px 0 0;font-size:0.82rem;color:var(--text-muted);">
+    <code>idle_kwh_saved = (idle_minutes_saved / 60) * room_active_kw * events_per_day</code>;
+    <code>cost_saved_rs = kwh_saved * tariff_per_kwh</code> (8.0 Rs/kWh);
+    <code>co2_avoided_kg = kwh_saved * co2_kg_per_kwh</code> (0.71 kg/kWh).
+  </p>
+</details>

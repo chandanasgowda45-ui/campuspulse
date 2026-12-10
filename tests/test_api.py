@@ -1734,3 +1734,9 @@ def test_audit_public_fixed_category_blocks_all_identifiers():
     for leak in ("rahul", "bob@campus.edu", "10.0.0.5", "2001:db8::1", "9876543210"):
         assert leak not in body
     assert any(e["category"] == "Human override" for e in r.get_json()["entries"])
+
+
+def test_dashboard_kpi_has_calculation_drawer():
+    admin = authenticated_client()
+    html = admin.get("/").data.decode("utf-8")
+    assert "How is this calculated?" in html
