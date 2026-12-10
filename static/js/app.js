@@ -271,3 +271,38 @@ window.CampusPulse = (() => {
 
   return { escapeHtml, formatNumber, fetchJson, toast, setConnection, drawLineChart, bindChartTooltip };
 })();
+
+// Cold-start banner (>4s fetch) & guest read-only UI guard
+(() => {
+  const origFetch = window.fetch;
+  if (origFetch) {
+    window.fetch = async (...args) => {
+      const banner = document.getElementById('coldStartBanner');
+      const url = String(args[0] || '');
+      const essential = url.includes('/api/state') || url.includes('/api/rooms');
+      const timer = essential ? setTimeout(() => { if (banner) banner.hidden = false; }, 4000) : null;
+      try {
+        const res = await origFetch(...args);
+        if (timer) clearTimeout(timer);
+        if (res.status >= 500) {
+          if (banner) banner.hidden = false;
+        } else if (res.ok && banner) {
+          banner.hidden = true;
+        }
+        return res;
+      } catch (err) {
+        if (timer) clearTimeout(timer);
+        if (banner) banner.hidden = false;
+        throw err;
+      }
+    };
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    if (document.body.dataset.role === 'guest') {
+      document.querySelectorAll('button[data-mutating], .btn-off, .btn-on').forEach(btn => {
+        btn.disabled = true;
+        btn.title = 'Demo is read-only';
+      });
+    }
+  });
+})();

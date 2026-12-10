@@ -1,4 +1,5 @@
 import csv
+import os
 import importlib
 import importlib.util
 import io
@@ -2152,7 +2153,9 @@ def get_allowed_sources(db):
     except Exception:
         mode = "demo"
     if mode == "live":
-        return ("real", "live", "pilot")
+        import os
+    return ("real", "live", "pilot")
+    import os
     return ("demo", "live")
 
 

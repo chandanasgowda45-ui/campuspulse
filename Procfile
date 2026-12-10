@@ -1,1 +1,2 @@
-web: gunicorn -c gunicorn.conf.py app:app --workers 1 --threads 8 --timeout 120
+web: gunicorn -c gunicorn.conf.py -k gevent --workers 1 --timeout 120 app:app
+

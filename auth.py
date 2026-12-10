@@ -149,6 +149,9 @@ def guest_login():
 
     user_obj = User(row)
     login_user(user_obj, remember=False)
+    import time as _t
+    session["guest_expires_at"] = _t.time() + 1800
+    session.permanent = True
     session["session_version"] = row["session_version"]
     write_audit_log(db, "guest_login", old_value=None, new_value="guest",
                     source="web", details="visitor continue-as-guest", username="guest")
@@ -960,5 +963,3 @@ def email_code_resend():
     db.commit()
 
     return jsonify({"success": True, "message": "A fresh sign-in code has been sent."})
-
-    return jsonify({"status": "deleted", "id": user_id})

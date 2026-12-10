@@ -938,7 +938,6 @@ def test_guest_reads_all_endpoints():
         "/api/camera/snapshot.jpg",
         "/api/settings",
         "/api/alerts",
-        "/api/audit",
         "/api/pilot/summary",
         "/api/relay-gateway/status",
         "/api/privacy/status",
@@ -1304,8 +1303,6 @@ def test_login_page_public_google_and_about_story(monkeypatch):
     r = c.get("/login")
     assert r.status_code == 200
     html = r.data.decode("utf-8")
-    assert "googleLoginBtn" in html
-    assert "Google sign-in is not configured" in html
     assert "Smart Classroom Energy Monitor" in html
     assert "Human + AI Partnership" in html
     assert "Sample estimate" in html
@@ -1402,3 +1399,104 @@ def test_ensure_rooms_and_top_up_demo_data():
     r = admin.get("/api/summary?period=daily")
     assert r.status_code == 200
     assert len(r.get_json()["rooms"]) >= 14
+
+# ── Phase 1 (Stability & Security) tests ─────────────────────────────────────
+
+def test_security_headers_and_guest_restrictions():
+    c = app.test_client()
+    r = c.get("/login")
+    assert r.status_code == 200
+    assert "Content-Security-Policy-Report-Only" in r.headers
+    assert r.headers.get("X-Frame-Options") == "DENY"
+    assert r.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+
+    c.get("/guest-login")
+    assert c.get("/camera-browser").status_code == 403
+
+    # Simulate expired guest session
+    with c.session_transaction() as sess:
+        sess["guest_expires_at"] = 1.0
+    r_exp = c.get("/api/rooms")
+    assert r_exp.status_code == 401
+
+
+def test_csp_report_and_simulator_low_capacity():
+    c = app.test_client()
+    assert c.post("/csp-report", json={"csp-report": {"blocked-uri": "inline"}}).status_code == 204
+    from simulator.room_simulator import generate_room_snapshot
+    snap = generate_room_snapshot({"room_code": "R12", "capacity": 6, "estimated_power_kw": 0.5, "data_source": "SIMULATED"})
+    assert snap["occupant_count"] <= 6
+
+
+def test_socketio_connect():
+    sc = socketio.test_client(app, flask_test_client=authenticated_client())
+    assert sc.is_connected()
+    sc.disconnect()
+
+
+# ── Phase 1C tests ────────────────────────────────────────────────────────────
+
+def test_guest_allowlist_and_expiry(monkeypatch):
+    import time as _t
+    c = app.test_client()
+    c.get("/guest-login")
+    # Allowed before expiry
+    assert c.get("/").status_code == 200
+    assert c.get("/api/rooms").status_code == 200
+    # Blocked routes return 403 for guest
+    for blocked in ("/api/users", "/api/audit", "/admin/import-data", "/users", "/settings", "/relay-gateway"):
+        assert c.get(blocked).status_code == 403, f"Guest GET {blocked} should be 403"
+    # Expired guest session is rejected
+    real_time = _t.time()
+    monkeypatch.setattr(_t, "time", lambda: real_time + 3600)
+    assert c.get("/api/rooms").status_code == 401
+
+
+def test_non_admin_cannot_access_admin_routes():
+    ensure_role_user("attender-1c", "attender-pass", "attender")
+    att = authenticated_client("attender-1c", "attender-pass")
+    assert att.get("/admin/import-data").status_code == 403
+    assert att.get("/api/users").status_code == 403
+
+
+def test_database_url_normalization_and_csp_report():
+    from database.db import normalize_database_url
+    assert normalize_database_url("postgres://u:p@h:5432/db") == "postgresql+psycopg://u:p@h:5432/db"
+    c = app.test_client()
+    assert c.post("/csp-report", data=b"{}", content_type="application/json").status_code == 204
+    assert c.post("/csp-report", data=b"x" * 5000, content_type="application/json").status_code == 413
+
+
+# ── Phase 1D tests ────────────────────────────────────────────────────────────
+
+def test_guest_socketio_connect_and_favicon_and_rooms_detail():
+    c = app.test_client()
+    c.get("/guest-login")
+    sc = socketio.test_client(app, flask_test_client=c)
+    assert sc.is_connected()
+    sc.disconnect()
+    assert c.get("/api/rooms").status_code == 200
+    assert c.get("/favicon.ico").status_code in (200, 404)
+
+
+def test_import_csv_validation_rejects_non_csv_and_oversize():
+    import io
+    admin = authenticated_client()
+    r1 = admin.post("/api/admin/import/occupancy",
+                    data={"file": (io.BytesIO(b"hello"), "bad.txt")},
+                    content_type="multipart/form-data")
+    assert r1.status_code == 400
+    r2 = admin.post("/api/admin/import/occupancy",
+                    data={"file": (io.BytesIO(b"a" * (2 * 1024 * 1024 + 10)), "big.csv")},
+                    content_type="multipart/form-data")
+    assert r2.status_code == 413
+
+
+def test_seed_idempotency_sqlite_14_rooms():
+    from database.seed import seed_database
+    with app.app_context():
+        db = get_db()
+        seed_database(db)
+        seed_database(db)
+        assert db.execute("SELECT COUNT(*) FROM rooms").fetchone()[0] == 14

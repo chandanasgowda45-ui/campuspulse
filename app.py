@@ -36,6 +36,7 @@ def create_app(config_class=Config):
     else:
         app.secret_key = app.secret_key or "development-only-session-secret"
     app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_SECURE"] = production
 
@@ -162,9 +163,12 @@ def create_app(config_class=Config):
             return jsonify({"error": "Forbidden"}), 403
         import csv, io
         f = request.files.get("file")
-        if not f:
-            return jsonify({"error": "No file uploaded"}), 400
-        text = f.read().decode("utf-8-sig", errors="replace")
+        if not f or not (f.filename or "").lower().endswith(".csv"):
+            return jsonify({"error": "Valid .csv file is required"}), 400
+        raw = f.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            return jsonify({"error": "File exceeds 2 MB limit"}), 413
+        text = raw.decode("utf-8-sig", errors="replace")
         reader = csv.DictReader(io.StringIO(text))
         required = {"room_code", "timestamp", "occupied"}
         if not required.issubset(set(reader.fieldnames or [])):
@@ -194,9 +198,12 @@ def create_app(config_class=Config):
             return jsonify({"error": "Forbidden"}), 403
         import csv, io
         f = request.files.get("file")
-        if not f:
-            return jsonify({"error": "No file uploaded"}), 400
-        text = f.read().decode("utf-8-sig", errors="replace")
+        if not f or not (f.filename or "").lower().endswith(".csv"):
+            return jsonify({"error": "Valid .csv file is required"}), 400
+        raw = f.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            return jsonify({"error": "File exceeds 2 MB limit"}), 413
+        text = raw.decode("utf-8-sig", errors="replace")
         reader = csv.DictReader(io.StringIO(text))
         required = {"room_code", "timestamp", "power_kw"}
         if not required.issubset(set(reader.fieldnames or [])):
@@ -238,6 +245,39 @@ def create_app(config_class=Config):
 
 
 
+    @app.context_processor
+    def inject_globals():
+        try:
+            cnt = get_db().execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
+        except Exception:
+            cnt = 14
+        return {
+            "app_name": "Smart Classroom Energy Monitor",
+            "total_rooms_count": cnt,
+        }
+
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault(
+            "Content-Security-Policy-Report-Only",
+            "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            "connect-src 'self' ws: wss:; frame-ancestors 'none'; report-uri /csp-report;",
+        )
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if os.getenv("APP_ENV", "").lower() == "production":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
+
+    @app.route("/csp-report", methods=["POST"])
+    def csp_report():
+        if (request.content_length or 0) > 4096:
+            return jsonify({"error": "Payload too large"}), 413
+        logging.getLogger("csp").warning("CSP violation: %s", request.get_data(as_text=True)[:1000])
+        return "", 204
+
     @app.route("/healthz")
     def healthz():
         return jsonify({"status": "ok", "app": "CampusPulse", "mode": "deployment-ready"}), 200
@@ -245,6 +285,8 @@ def create_app(config_class=Config):
     @app.route("/camera-browser")
     @login_required
     def camera_browser_demo():
+        if current_user.role == "guest":
+            return jsonify({"error": "Forbidden for guest"}), 403
         return render_template("camera_browser.html")
 
     @app.errorhandler(404)
@@ -269,6 +311,49 @@ def create_app(config_class=Config):
         init_db()
         if os.getenv("APP_ENV", "").lower() != "production":
             seed_database(get_db())
+
+    @app.before_request
+    def enforce_guest_session_and_readonly():
+        if (
+            request.path in {"/healthz", "/csp-report", "/login", "/guest-login", "/favicon.ico"}
+            or request.path.startswith("/static/")
+            or request.path.startswith("/socket.io/")
+        ):
+            return
+        from flask import redirect, session, url_for
+        from flask_login import current_user, logout_user
+        import time as _t
+        if os.getenv("APP_ENV", "").lower() == "production" and (
+            request.path.startswith("/camera-test") or request.path.startswith("/camera-browser")
+        ):
+            return jsonify({"error": "Camera test disabled in production"}), 403
+        if current_user.is_authenticated and getattr(current_user, "role", None) == "guest":
+            exp = session.get("guest_expires_at")
+            if exp and _t.time() > float(exp):
+                logout_user()
+                session.clear()
+                if request.path.startswith("/api/"):
+                    return jsonify({"error": "Demo session ended"}), 401
+                return redirect(url_for("auth.login", msg="Demo session ended"))
+            if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.path != "/logout":
+                return jsonify({"error": "Read-only guest demo"}), 403
+            guest_allowed_pages = {
+                "/", "/control", "/twin", "/rooms", "/rooms-3d", "/welcome", "/about",
+                "/analytics", "/ai-insights", "/esg", "/alerts", "/privacy", "/timetable",
+                "/whatif", "/system-health", "/docs/integration", "/logout",
+            }
+            guest_allowed_apis = {
+                "/api/health", "/api/rooms", "/api/state", "/api/summary",
+                "/api/control/rooms", "/api/camera/status", "/api/camera/snapshot.jpg",
+                "/api/alerts", "/api/insights/forecast", "/api/whatif",
+                "/api/timetable/entries", "/api/pilot/summary",
+                "/api/relay-gateway/status", "/api/privacy/status", "/api/settings",
+            }
+            if request.path.startswith("/api/"):
+                if request.path not in guest_allowed_apis and not request.path.startswith("/api/rooms/"):
+                    return jsonify({"error": "Forbidden for guest"}), 403
+            elif request.path not in guest_allowed_pages:
+                return jsonify({"error": "Forbidden for guest"}), 403
 
     @app.before_request
     def _lazy_start_workers():

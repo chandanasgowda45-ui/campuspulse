@@ -19,7 +19,8 @@ def generate_room_snapshot(room, now=None):
         count = random.randint(1, 8) if occupied else 0
     elif in_hours:
         occupied = random.random() < (0.25 if lunch else 0.68)
-        count = random.randint(8, room["capacity"]) if occupied else 0
+        cap = max(1, int(room.get("capacity") or 30))
+        count = random.randint(min(8, cap), cap) if occupied else 0
     else:
         occupied = random.random() < 0.04
         count = 1 if occupied else 0

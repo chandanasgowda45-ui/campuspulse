@@ -443,3 +443,14 @@ def record_reading(db, room_id, timestamp, power_w, present, loads_on):
         (room_id, timestamp, power_w, int(present), int(loads_on)),
     )
     db.commit()
+
+
+def normalize_database_url(url: str) -> str:
+    """Normalize postgres:// or postgresql:// URLs to postgresql+psycopg://."""
+    if not url:
+        return url
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://") and "+psycopg" not in url:
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url

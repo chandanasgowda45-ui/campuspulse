@@ -162,3 +162,14 @@ Admins can safely test connectivity without exposing keys via `GET /api/assistan
 - **Control Modes**: `AUTO` (AI occupancy), `MANUAL_HOLD` (human hold with expiry), `PRIVACY_MANUAL` (no camera/AI ever; optional `closing_time` rule).
 - **Decision Priority**: 1. Manual hold/lock -> 2. Privacy-zone rules -> 3. Timetable guard -> 4. AI occupancy -> 5. Fallback timetable rule when AI is offline (>30s stale).
 - **New Pages**: `/control` (Attender Control Center), `/twin` (3D Digital Twin Wall).
+
+
+## Render Free PostgreSQL Backup & Restore
+
+Render's free PostgreSQL tier expires after 30 days. Set `DATABASE_URL` in Render's **Environment** tab and back up regularly:
+- **Backup**: `pg_dump "$DATABASE_URL" > campuspulse_backup.sql`
+- **Restore**: `psql "$DATABASE_URL" < campuspulse_backup.sql`
+
+## Uptime Keep-Alive (Cold-Start Mitigation)
+
+Render free web services spin down after 15 minutes of inactivity. Point an external uptime monitor (e.g., UptimeRobot) at `GET /healthz` every 10–14 minutes to keep the worker warm.
