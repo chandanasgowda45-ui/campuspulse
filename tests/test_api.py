@@ -1798,3 +1798,56 @@ def test_accessibility_lang_attribute():
     c = app.test_client()
     html = c.get("/").data.decode("utf-8")
     assert 'lang="en"' in html
+
+
+def test_register_form_minlength_10_and_validation():
+    c = app.test_client()
+    html = c.get("/login").data.decode("utf-8")
+    assert 'minlength="10"' in html
+    assert 'autocomplete="new-password"' in html
+    with c.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    r_short = c.post("/register", data={
+        "full_name": "Test User", "email": "short9@campus.edu",
+        "password": "abcdefghi", "confirm_password": "abcdefghi", "csrf_token": csrf,
+    })
+    assert r_short.status_code == 400
+    assert b"10 characters" in r_short.data
+    import uuid
+    uniq = uuid.uuid4().hex[:8]
+    r_ok = c.post("/register", data={
+        "full_name": "Strong User", "email": f"strong_{uniq}@campus.edu",
+        "password": "UniqueCampus#2026", "confirm_password": "UniqueCampus#2026", "csrf_token": csrf,
+    })
+    assert r_ok.status_code in (200, 302)
+
+
+def test_register_duplicate_mismatch_and_common_password():
+    c = app.test_client()
+    c.get("/login")
+    with c.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    # Mismatched passwords
+    r_mis = c.post("/register", data={
+        "full_name": "A", "email": "mis@campus.edu",
+        "password": "UniqueCampus#2026", "confirm_password": "DifferentPassword#2026", "csrf_token": csrf,
+    })
+    assert r_mis.status_code == 400 and b"match" in r_mis.data
+    # Common password
+    r_com = c.post("/register", data={
+        "full_name": "A", "email": "com@campus.edu",
+        "password": "password123", "confirm_password": "password123", "csrf_token": csrf,
+    })
+    assert r_com.status_code == 400 and b"common" in r_com.data.lower()
+    # Duplicate email
+    import uuid
+    em = f"dup_{uuid.uuid4().hex[:6]}@campus.edu"
+    c.post("/register", data={"full_name": "A", "email": em, "password": "UniqueCampus#2026", "confirm_password": "UniqueCampus#2026", "csrf_token": csrf})
+    r_dup = c.post("/register", data={"full_name": "A", "email": em, "password": "UniqueCampus#2026", "confirm_password": "UniqueCampus#2026", "csrf_token": csrf})
+    assert r_dup.status_code == 409 and b"already" in r_dup.data.lower()
+
+
+def test_8_char_legacy_user_can_still_login():
+    ensure_role_user("legacy8usr", "pass1234", "viewer")
+    c = authenticated_client("legacy8usr", "pass1234")
+    assert c.get("/").status_code == 200

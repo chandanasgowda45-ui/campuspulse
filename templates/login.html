@@ -141,7 +141,7 @@
             <label for="regPassword">Password</label>
             <div class="input-wrap">
               <span aria-hidden="true">◆</span>
-              <input id="regPassword" name="password" type="password" required minlength="8">
+              <input id="regPassword" name="password" type="password" required minlength="10" autocomplete="new-password">
               <button class="password-toggle" id="regPasswordToggle" type="button" aria-label="Show password">Show</button>
             </div>
             <div class="pw-strength" id="pwStrengthMeter">
@@ -150,11 +150,11 @@
               <div class="pw-strength-bar"></div>
               <div class="pw-strength-bar"></div>
             </div>
-            <div class="pw-hint" id="pwHint">Minimum 8 characters</div>
+            <div class="pw-hint" id="pwHint">At least 10 characters. Avoid common passwords.</div>
             <label for="regConfirmPassword">Confirm Password</label>
             <div class="input-wrap">
               <span aria-hidden="true">◆</span>
-              <input id="regConfirmPassword" name="confirm_password" type="password" required minlength="8">
+              <input id="regConfirmPassword" name="confirm_password" type="password" required minlength="10" autocomplete="new-password">
             </div>
             <button class="primary-button login-submit" type="submit" style="margin-top:22px;"><span>Create account</span><b aria-hidden="true">→</b></button>
           </form>
