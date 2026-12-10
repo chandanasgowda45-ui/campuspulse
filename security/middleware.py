@@ -7,6 +7,7 @@ from flask_login import current_user, logout_user
 
 GUEST_ALLOWED_PAGES = frozenset({
     "/", "/control", "/twin", "/rooms", "/rooms-3d", "/welcome", "/about",
+    "/about-data", "/privacy-limitations",
     "/analytics", "/ai-insights", "/esg", "/alerts", "/privacy", "/timetable",
     "/whatif", "/system-health", "/docs/integration", "/logout",
 })
@@ -16,7 +17,7 @@ GUEST_ALLOWED_APIS = frozenset({
     "/api/control/rooms", "/api/camera/status", "/api/camera/snapshot.jpg",
     "/api/alerts", "/api/insights/forecast", "/api/whatif",
     "/api/timetable/entries", "/api/pilot/summary",
-    "/api/relay-gateway/status", "/api/privacy/status", "/api/settings",
+    "/api/relay-gateway/status", "/api/privacy/status", "/api/settings", "/api/audit/public",
 })
 
 
@@ -61,7 +62,7 @@ def register_security_middleware(app: Flask) -> None:
             if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.path != "/logout":
                 return jsonify({"error": "Read-only guest demo"}), 403
             if request.path.startswith("/api/"):
-                if request.path not in GUEST_ALLOWED_APIS and not request.path.startswith("/api/rooms/"):
+                if request.path not in GUEST_ALLOWED_APIS:
                     return jsonify({"error": "Forbidden for guest"}), 403
             elif request.path not in GUEST_ALLOWED_PAGES:
                 return jsonify({"error": "Forbidden for guest"}), 403

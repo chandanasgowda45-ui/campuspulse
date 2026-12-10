@@ -112,3 +112,45 @@ def test_password_policy_enforced():
     ok2, _ = validate_password_policy("password123")
     ok3, _ = validate_password_policy("StrongCampus#2026")
     assert ok1 is False and ok2 is False and ok3 is True
+
+
+def test_privacy_zone_null_occupancy_within_schedule():
+    from datetime import datetime
+    from ai_engine.decision_engine import decide_human_ai
+    res = decide_human_ai({"privacy_zone": True, "operating_status": "ON", "closing_time": "18:30"}, {"occupied": None, "scheduled": True}, now=datetime(2026, 12, 10, 11, 0))
+    assert res["mode"] == "PRIVACY_MANUAL" and res["relay"] == "ON"
+
+
+def test_privacy_zone_human_hold_defers_cutoff():
+    from datetime import datetime, timedelta
+    from ai_engine.decision_engine import decide_human_ai
+    now = datetime(2026, 12, 10, 18, 45)
+    room = {"privacy_zone": True, "control_mode": "MANUAL_HOLD", "hold_until": (now + timedelta(minutes=30)).isoformat(" "), "operating_status": "ON", "closing_time": "18:30"}
+    res = decide_human_ai(room, {"occupied": None}, now=now)
+    assert res["mode"] == "MANUAL_HOLD" and res["relay"] == "ON"
+
+
+def test_privacy_zone_never_reads_camera_or_occupancy():
+    from datetime import datetime
+    from ai_engine.decision_engine import decide_human_ai
+    res = decide_human_ai(
+        {"privacy_zone": True, "operating_status": "ON", "closing_time": "18:30"},
+        {"occupied": True, "camera_unavailable": True, "scheduled": False},
+        ai_stale_seconds=999,
+        now=datetime(2026, 12, 10, 12, 0),
+    )
+    assert res["mode"] == "PRIVACY_MANUAL"
+    assert res["ai_offline"] is False
+    assert res["relay"] == "ON"
+
+
+def test_privacy_zone_pre_cutoff_warning():
+    from datetime import datetime
+    from ai_engine.decision_engine import decide_human_ai
+    res = decide_human_ai(
+        {"privacy_zone": True, "operating_status": "ON", "closing_time": "18:30"},
+        {"occupied": None},
+        now=datetime(2026, 12, 10, 18, 22),
+    )
+    assert res["state"] == "PRIVACY_CLOSING_WARNING"
+    assert res["relay"] == "ON"

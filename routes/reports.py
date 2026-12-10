@@ -1,6 +1,6 @@
 import csv
 import io
-from flask import Blueprint, Response, render_template, send_file, current_app
+from flask import Blueprint, Response, jsonify, render_template, send_file, current_app
 from database.db import get_db
 from database.settings import load_settings
 from analytics.report_generator import generate_summary_pdf
@@ -167,3 +167,36 @@ def sanitize_csv_cell(val):
     if s and s[0] in ("=", "+", "-", "@"):
         return "'" + s
     return s
+
+
+@reports_bp.route("/api/audit/public")
+def public_audit_trail():
+    """Readable audit trail with usernames/emails redacted to 'Human operator'."""
+    db = get_db()
+    rows = db.execute("""
+        SELECT a.timestamp, r.room_code, a.action, a.old_value, a.new_value, a.source, a.details
+        FROM audit_log a
+        LEFT JOIN rooms r ON r.id = a.room_id
+        ORDER BY a.id DESC LIMIT 50
+    """).fetchall()
+    items = []
+    for r in rows:
+        actor = "AI rule" if r["source"] in {"ai", "virtual_relay", "auto"} else "Human operator"
+        act = (r["action"] or "").lower()
+        if "vacan" in act or "auto" in act:
+            category = "Vacancy timeout"
+        elif "sched" in act or "closing" in act:
+            category = "Schedule end"
+        elif "control" in act or "override" in act or "manual" in act or "bulk" in act:
+            category = "Human override"
+        else:
+            category = "System event"
+        items.append({
+            "timestamp": r["timestamp"],
+            "room_code": r["room_code"] or "SYSTEM",
+            "action": r["action"],
+            "actor": actor,
+            "result": r["new_value"],
+            "category": category,
+        })
+    return jsonify({"entries": items})

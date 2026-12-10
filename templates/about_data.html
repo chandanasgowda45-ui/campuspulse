@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}About the Data – {{ app_name }}{% endblock %}
+{% block heading %}About the Data &amp; KPI Formulas{% endblock %}
+{% block content %}
+<div style="display:grid;gap:16px;max-width:960px;">
+  <section style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;">
+    <h2 style="margin-top:0;">Transparency: Simulated vs. Estimated vs. Real</h2>
+    <ul>
+      <li><strong>Simulated:</strong> Classroom occupancy counts, power draw (kW), and virtual relay switching.</li>
+      <li><strong>Estimated:</strong> Energy saved (kWh), electricity cost saved (Rs), and CO2 avoided (kg) derived from device-profile wattages and tariff/emission factors.</li>
+      <li><strong>Real:</strong> The 5-level Human + AI priority engine, role-based access control, and the immutable audit log.</li>
+      <li><strong>With Real Sensors:</strong> Replace the simulator via <code>OccupancySource</code> / <code>EnergySource</code> interfaces and connect physical smart relays.</li>
+    </ul>
+  </section>
+
+  <section style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;">
+    <h2 style="margin-top:0;">Headline KPI Formulas</h2>
+    <details open style="margin-bottom:10px;">
+      <summary style="cursor:pointer;font-weight:700;">How is Idle kWh Saved calculated?</summary>
+      <p style="color:var(--text-muted);font-size:0.9rem;">
+        <code>idle_kwh_saved = (idle_minutes_saved / 60) * room_active_kw * events_per_day</code>, compared against an always-on baseline.
+      </p>
+    </details>
+    <details style="margin-bottom:10px;">
+      <summary style="cursor:pointer;font-weight:700;">How is Cost Saved (Rs) calculated?</summary>
+      <p style="color:var(--text-muted);font-size:0.9rem;">
+        <code>cost_saved_rs = kwh_saved * tariff_per_kwh</code> (default <code>tariff_per_kwh = 8.0</code> Rs/kWh from Settings).
+      </p>
+    </details>
+    <details>
+      <summary style="cursor:pointer;font-weight:700;">How is CO2 Avoided (kg) calculated?</summary>
+      <p style="color:var(--text-muted);font-size:0.9rem;">
+        <code>co2_avoided_kg = kwh_saved * co2_kg_per_kwh</code> (default <code>co2_kg_per_kwh = 0.71</code> kg/kWh from Settings).
+      </p>
+    </details>
+  </section>
+</div>
+{% endblock %}

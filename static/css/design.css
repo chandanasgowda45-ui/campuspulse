@@ -240,3 +240,8 @@ body, .app-main, .dashboard-container {
 }
 
 
+
+.skip-link { position:absolute; left:-9999px; top:auto; width:1px; height:1px; overflow:hidden; }
+.skip-link:focus { position:fixed; left:12px; top:12px; width:auto; height:auto; padding:8px 14px; background:var(--primary); color:var(--on-primary); border-radius:8px; z-index:9999; font-weight:700; }
+:focus-visible { outline:2px solid var(--focus, #0284c7); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; } }

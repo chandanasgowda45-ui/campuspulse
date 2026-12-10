@@ -386,6 +386,6 @@ def top_up_demo_data(con, now=None):
                             lights_wasted_kwh, fans_wasted_kwh, projector_wasted_kwh,
                             lights_saved_kwh, fans_saved_kwh, projector_saved_kwh, source)
                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", e_rows)
-        cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
+    cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
     con.commit()
     return len(e_rows)

@@ -77,9 +77,15 @@ def decide_human_ai(room, snapshot, previous_state=None, vacancy_seconds=0,
         closing_time = room.get("closing_time") or "18:30"
         try:
             hh, mm = [int(x) for x in str(closing_time).split(":")[:2]]
-            if (now_dt.hour, now_dt.minute) >= (hh, mm):
+            now_mins = now_dt.hour * 60 + now_dt.minute
+            close_mins = hh * 60 + mm
+            if now_mins >= close_mins:
                 return {"state": "PRIVACY_CLOSING_OFF", "relay": "OFF",
                         "reason": f"Privacy zone closing time ({closing_time}) reached",
+                        "mode": "PRIVACY_MANUAL", "hold_expired": hold_expired, "ai_offline": False}
+            if close_mins - 10 <= now_mins < close_mins:
+                return {"state": "PRIVACY_CLOSING_WARNING", "relay": room.get("operating_status", "ON"),
+                        "reason": f"Privacy zone closing in {close_mins - now_mins}m ({closing_time})",
                         "mode": "PRIVACY_MANUAL", "hold_expired": hold_expired, "ai_offline": False}
         except Exception:
             pass

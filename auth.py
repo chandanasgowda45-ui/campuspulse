@@ -268,8 +268,9 @@ def register():
         return render_template("login.html", active_tab="signup", error="All fields are required."), 400
     if not re.match(r"[^@]+@[^@]+\.[^@]+", email):
         return render_template("login.html", active_tab="signup", error="Please enter a valid email address."), 400
-    if len(password) < 8:
-        return render_template("login.html", active_tab="signup", error="Password must be at least 8 characters."), 400
+    ok_pw, err_pw = validate_password_policy(password)
+    if not ok_pw:
+        return render_template("login.html", active_tab="signup", error=err_pw), 400
     if password != confirm_password:
         return render_template("login.html", active_tab="signup", error="Passwords do not match."), 400
 
@@ -434,8 +435,9 @@ def reset_password_page():
     new_password = request.form.get("password", "")
     confirm_password = request.form.get("confirm_password", "")
 
-    if len(new_password) < 8:
-        return render_template("reset_password.html", token=reset_token, email=email, error="Password must be at least 8 characters."), 400
+    ok_pw, err_pw = validate_password_policy(new_password)
+    if not ok_pw:
+        return render_template("reset_password.html", token=reset_token, email=email, error=err_pw), 400
     if new_password != confirm_password:
         return render_template("reset_password.html", token=reset_token, email=email, error="Passwords do not match."), 400
 
@@ -474,8 +476,9 @@ def profile():
 
         if not check_password_hash(user_row["password_hash"], current_pw):
             return render_template("profile.html", user=current_user, error="Incorrect current password."), 400
-        if len(new_pw) < 8:
-            return render_template("profile.html", user=current_user, error="New password must be at least 8 characters."), 400
+        ok_pw, err_pw = validate_password_policy(new_pw)
+        if not ok_pw:
+            return render_template("profile.html", user=current_user, error=err_pw), 400
         if new_pw != confirm_pw:
             return render_template("profile.html", user=current_user, error="New passwords do not match."), 400
 
@@ -571,8 +574,9 @@ def create_user():
     email = str(payload.get("email", "")).strip().lower() or None
     full_name = str(payload.get("full_name", "")).strip() or None
 
-    if not username or len(password) < 8:
-        return jsonify({"error": "Username is required and password must be at least 8 characters"}), 400
+    ok_pw, err_pw = validate_password_policy(password)
+    if not username or not ok_pw:
+        return jsonify({"error": err_pw or "Username is required and password must be at least 10 characters"}), 400
     if role not in {"admin", "faculty", "viewer"}:
         return jsonify({"error": "role must be admin, faculty, or viewer"}), 400
 
@@ -635,8 +639,10 @@ def update_user(user_id):
     locked_clause = ", locked_until=NULL, failed_login_count=0" if locked else ""
 
     password = payload.get("password")
-    if password is not None and len(str(password)) < 8:
-        return jsonify({"error": "password must be at least 8 characters"}), 400
+    if password is not None:
+        ok_pw, err_pw = validate_password_policy(str(password))
+        if not ok_pw:
+            return jsonify({"error": err_pw}), 400
 
     if password:
         new_version = (row["session_version"] or 1) + 1

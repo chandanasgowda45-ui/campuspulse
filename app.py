@@ -149,6 +149,16 @@ def create_app(config_class=Config):
     def digital_twin_page():
         return render_template("twin.html")
 
+    @app.route("/about-data")
+    @login_required
+    def about_data_page():
+        return render_template("about_data.html")
+
+    @app.route("/privacy-limitations")
+    @login_required
+    def privacy_limitations_page():
+        return render_template("privacy_limitations.html")
+
     @app.route("/admin/import-data")
     @login_required
     def import_data_page():
@@ -256,20 +266,8 @@ def create_app(config_class=Config):
             "total_rooms_count": cnt,
         }
 
-    @app.after_request
-    def add_security_headers(response):
-        response.headers.setdefault(
-            "Content-Security-Policy-Report-Only",
-            "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-            "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-            "connect-src 'self' ws: wss:; frame-ancestors 'none'; report-uri /csp-report;",
-        )
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        if os.getenv("APP_ENV", "").lower() == "production":
-            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        return response
+    from security.middleware import register_security_middleware
+    register_security_middleware(app)
 
     @app.route("/csp-report", methods=["POST"])
     def csp_report():
@@ -311,49 +309,6 @@ def create_app(config_class=Config):
         init_db()
         if os.getenv("APP_ENV", "").lower() != "production":
             seed_database(get_db())
-
-    @app.before_request
-    def enforce_guest_session_and_readonly():
-        if (
-            request.path in {"/healthz", "/csp-report", "/login", "/guest-login", "/favicon.ico"}
-            or request.path.startswith("/static/")
-            or request.path.startswith("/socket.io/")
-        ):
-            return
-        from flask import redirect, session, url_for
-        from flask_login import current_user, logout_user
-        import time as _t
-        if os.getenv("APP_ENV", "").lower() == "production" and (
-            request.path.startswith("/camera-test") or request.path.startswith("/camera-browser")
-        ):
-            return jsonify({"error": "Camera test disabled in production"}), 403
-        if current_user.is_authenticated and getattr(current_user, "role", None) == "guest":
-            exp = session.get("guest_expires_at")
-            if exp and _t.time() > float(exp):
-                logout_user()
-                session.clear()
-                if request.path.startswith("/api/"):
-                    return jsonify({"error": "Demo session ended"}), 401
-                return redirect(url_for("auth.login", msg="Demo session ended"))
-            if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.path != "/logout":
-                return jsonify({"error": "Read-only guest demo"}), 403
-            guest_allowed_pages = {
-                "/", "/control", "/twin", "/rooms", "/rooms-3d", "/welcome", "/about",
-                "/analytics", "/ai-insights", "/esg", "/alerts", "/privacy", "/timetable",
-                "/whatif", "/system-health", "/docs/integration", "/logout",
-            }
-            guest_allowed_apis = {
-                "/api/health", "/api/rooms", "/api/state", "/api/summary",
-                "/api/control/rooms", "/api/camera/status", "/api/camera/snapshot.jpg",
-                "/api/alerts", "/api/insights/forecast", "/api/whatif",
-                "/api/timetable/entries", "/api/pilot/summary",
-                "/api/relay-gateway/status", "/api/privacy/status", "/api/settings",
-            }
-            if request.path.startswith("/api/"):
-                if request.path not in guest_allowed_apis and not request.path.startswith("/api/rooms/"):
-                    return jsonify({"error": "Forbidden for guest"}), 403
-            elif request.path not in guest_allowed_pages:
-                return jsonify({"error": "Forbidden for guest"}), 403
 
     @app.before_request
     def _lazy_start_workers():

@@ -2189,13 +2189,15 @@ def control_rooms_list():
             st = gateway.driver.get_state(r["room_code"], dev)
             devices[dev] = st if st in {"ON", "OFF"} else ("ON" if (is_on and not (dev == "projector" and r["privacy_zone"])) else "OFF")
         st_info = compute_room_status(dict(r), devices)
+        is_priv = bool(r["privacy_zone"])
         rooms_out.append({
             "id": r["id"],
             "room_code": r["room_code"],
             "name": r["name"],
             "block": r["block"],
             "room_type": r["room_type"] or "classroom",
-            "privacy_zone": bool(r["privacy_zone"]),
+            "privacy_zone": is_priv,
+            "monitoring": "not monitored by camera" if is_priv else "simulated/camera",
             "camera_enabled": bool(r["camera_enabled"]) if r["camera_enabled"] is not None else True,
             "control_mode": mode,
             "mode": st_info["mode"],
@@ -2204,9 +2206,9 @@ def control_rooms_list():
             "power_state": st_info["power_state"],
             "hold_remaining_min": hold_rem,
             "ai_status": r["ai_status"] or "OK",
-            "occupied": bool(r["occupied"]),
-            "occupant_count": int(r["occupant_count"] or 0),
-            "people_count": int(r["occupant_count"] or 0),
+            "occupied": None if is_priv else bool(r["occupied"]),
+            "occupant_count": None if is_priv else int(r["occupant_count"] or 0),
+            "people_count": None if is_priv else int(r["occupant_count"] or 0),
             "operating_status": r["operating_status"] or "OFF",
             "state": r["operating_status"] or "OFF",
             "relay_state": r["operating_status"] or "OFF",

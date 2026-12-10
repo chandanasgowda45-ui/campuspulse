@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Privacy &amp; Limitations – {{ app_name }}{% endblock %}
+{% block heading %}Privacy &amp; System Limitations{% endblock %}
+{% block content %}
+<div style="display:grid;gap:16px;max-width:960px;">
+  <section style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;">
+    <h2 style="margin-top:0;">Privacy &amp; Data Handling</h2>
+    <ul>
+      <li><strong>What is stored:</strong> Aggregate room occupancy counts, simulated/imported energy readings, relay state changes, and audit logs.</li>
+      <li><strong>What is never stored:</strong> Raw camera video, photos, or personally identifiable student faces.</li>
+      <li><strong>Privacy Zones (R12–R14):</strong> Dean's Office, HOD Office, and Staff Room have no cameras and no AI occupancy monitoring. Control is strictly human + optional closing-time schedule.</li>
+    </ul>
+  </section>
+
+  <section style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;">
+    <h2 style="margin-top:0;">Known Limitations</h2>
+    <ul>
+      <li>Software-only simulation: no physical IoT relay hardware is connected.</li>
+      <li>Hosted demo on Render free tier may experience brief cold starts after 15 minutes of inactivity.</li>
+      <li>Heat maps and baseline savings are estimates based on configured device profiles.</li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

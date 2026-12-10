@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ app_name }} — Smart Classroom Energy Monitor</title>
+  <script>
+    try {
+      var t = localStorage.getItem('campuspulse-theme');
+      if (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+      document.documentElement.dataset.theme = t || 'light';
+    } catch (e) { document.documentElement.dataset.theme = 'light'; }
+  </script>
+  <link href="{{ url_for('static', filename='css/design.css') }}" rel="stylesheet">
+</head>
+<body style="margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif;">
+  <a class="skip-link" href="#mainLanding">Skip to content</a>
+  <header style="display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:var(--surface);border-bottom:1px solid var(--border);">
+    <strong style="font-size:1.1rem;">{{ app_name }}</strong>
+    <nav aria-label="Landing navigation" style="display:flex;gap:12px;align-items:center;">
+      <a href="/login" style="color:var(--text);text-decoration:none;font-weight:600;">Sign in</a>
+      <a href="/guest-login" style="background:var(--primary);color:var(--on-primary);padding:8px 16px;border-radius:8px;text-decoration:none;font-weight:700;">Try the live demo</a>
+    </nav>
+  </header>
+
+  <main id="mainLanding" style="max-width:1080px;margin:0 auto;padding:36px 20px;">
+    <section style="text-align:center;padding:40px 20px;background:var(--bg-soft);border:1px solid var(--border);border-radius:16px;">
+      <h1 style="margin:0 0 12px;font-size:clamp(28px,4vw,44px);color:var(--text);">{{ app_name }}</h1>
+      <p style="margin:0 auto 22px;max-width:640px;color:var(--text-muted);font-size:1.05rem;">
+        Simulated Human + AI classroom energy management across {{ total_rooms_count }} rooms: autonomous occupancy cutoffs, one-click attender failover, and zero-camera privacy zones.
+      </p>
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+        <a href="/guest-login" style="background:var(--primary);color:var(--on-primary);padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:700;">Try the live demo</a>
+        <a href="/login" style="background:var(--surface);color:var(--text);border:1px solid var(--border);padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:700;">Sign in</a>
+      </div>
+    </section>
+
+    <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:24px;">
+      <article style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;">
+        <h2 style="margin:0 0 6px;font-size:1rem;color:var(--accent);">1. Detect</h2>
+        <p style="margin:0;color:var(--text-muted);font-size:0.88rem;">Simulated occupancy &amp; edge vision counts people without storing raw video.</p>
+      </article>
+      <article style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;">
+        <h2 style="margin:0 0 6px;font-size:1rem;color:var(--accent);">2. Decide</h2>
+        <p style="margin:0;color:var(--text-muted);font-size:0.88rem;">5-level Human + AI priority engine respects manual holds, privacy zones, and timetables.</p>
+      </article>
+      <article style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;">
+        <h2 style="margin:0 0 6px;font-size:1rem;color:var(--accent);">3. Act</h2>
+        <p style="margin:0;color:var(--text-muted);font-size:0.88rem;">Virtual relay gateway switches lights, fans, projectors, and AC with one-click sweeps.</p>
+      </article>
+      <article style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;">
+        <h2 style="margin:0 0 6px;font-size:1rem;color:var(--accent);">4. Prove</h2>
+        <p style="margin:0;color:var(--text-muted);font-size:0.88rem;">Audit trails and ESG reports separate simulated demo data from measured pilot runs.</p>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

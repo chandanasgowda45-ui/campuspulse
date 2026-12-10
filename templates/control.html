@@ -27,10 +27,20 @@
 </style>
 
 <div class="ctrl-bar">
-  <div class="ctrl-stats">
-    <span>Rooms ON: <strong id="cntOn">0</strong></span>
+  <div class="ctrl-stats" aria-live="polite">
+    <span>Rooms ON: <strong id="cntOn">0</strong> <small class="badge b-auto">Simulated</small></span>
     <span>Empty &amp; ON: <strong id="cntWaste">0</strong></span>
-    <span>Power Now: <strong id="cntKw">0.0 kW</strong></span>
+    <span>Power Now: <strong id="cntKw">0.0 kW</strong> <small class="badge b-auto">Estimated</small></span>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <input id="ctrlSearch" type="search" placeholder="Search rooms..." aria-label="Search rooms" oninput="renderRooms()" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
+    <select id="ctrlStatusFilter" aria-label="Filter by status" onchange="renderRooms()" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
+      <option value="all">All</option>
+      <option value="auto">AI controlled</option>
+      <option value="hold">Human hold</option>
+      <option value="idle">Idle</option>
+      <option value="privacy">Privacy</option>
+    </select>
   </div>
   <div class="ctrl-actions">
     <button class="btn-sm btn-off" onclick="bulkAction('empty_off')">Turn off all empty rooms</button>
@@ -39,17 +49,23 @@
   </div>
 </div>
 
-<div class="ctrl-grid" id="ctrlGrid"></div>
+<div id="ctrlErrorToast" role="alert" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:8px;background:rgba(220,38,38,0.12);border:1px solid var(--red);color:var(--red);justify-content:space-between;align-items:center;">
+  <span>Could not load rooms. Please try again.</span>
+  <button class="btn-sm" type="button" onclick="loadRooms()">Retry</button>
+</div>
+<div class="ctrl-grid" id="ctrlGrid">
+  <div class="rcard">Loading rooms&hellip;</div>
+</div>
 
 <script>
 const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
 let cachedRooms = [];
 
 function modeBadge(r) {
-  if (r.privacy_zone || r.control_mode === 'PRIVACY_MANUAL') return '<span class="badge b-priv">Privacy</span>';
-  if (r.ai_status === 'AI_OFFLINE') return '<span class="badge b-off">AI Offline</span>';
-  if (r.control_mode === 'MANUAL_HOLD') return `<span class="badge b-hold">Manual Hold (${r.hold_remaining_min}m)</span>`;
-  return '<span class="badge b-auto">AI Auto</span>';
+  if (r.privacy_zone || r.control_mode === 'PRIVACY_MANUAL') return '<span class="badge b-priv">&#x1F512; Privacy</span>';
+  if (r.ai_status === 'AI_OFFLINE') return '<span class="badge b-off">&#x26A0; AI Offline</span>';
+  if (r.control_mode === 'MANUAL_HOLD') return `<span class="badge b-hold">&#x270B; Human (${r.hold_remaining_min}m)</span>`;
+  return '<span class="badge b-auto">&#x1F916; AI Auto</span>';
 }
 
 async function loadRooms() {
@@ -64,13 +80,30 @@ async function loadRooms() {
   document.getElementById('cntOn').textContent = on;
   document.getElementById('cntWaste').textContent = waste;
   document.getElementById('cntKw').textContent = kw.toFixed(2) + ' kW';
+  renderRooms();
+}
 
-  document.getElementById('ctrlGrid').innerHTML = cachedRooms.map(r => `
+function renderRooms() {
+  const q = (document.getElementById('ctrlSearch')?.value || '').toLowerCase();
+  const f = document.getElementById('ctrlStatusFilter')?.value || 'all';
+  const filtered = cachedRooms.filter(r => {
+    if (q && !`${r.room_code} ${r.name} ${r.block}`.toLowerCase().includes(q)) return false;
+    if (f === 'privacy') return r.privacy_zone;
+    if (f === 'hold') return r.control_mode === 'MANUAL_HOLD';
+    if (f === 'auto') return !r.privacy_zone && r.control_mode === 'AUTO';
+    if (f === 'idle') return !r.occupied;
+    return true;
+  });
+  if (!filtered.length) {
+    document.getElementById('ctrlGrid').innerHTML = '<div class="rcard">No rooms match your filter</div>';
+    return;
+  }
+  document.getElementById('ctrlGrid').innerHTML = filtered.map(r => `
     <div class="rcard">
       <div class="rcard-head">
         <div>
           <div class="rcard-title">${r.room_code} · ${r.name}</div>
-          <div class="rcard-sub">${r.block} · ${r.privacy_zone ? 'No camera' : r.occupant_count + ' people'}</div>
+          <div class="rcard-sub">${r.block} · ${r.privacy_zone ? 'Privacy zone - no camera' : r.occupant_count + ' people'}</div>
         </div>
         ${modeBadge(r)}
       </div>

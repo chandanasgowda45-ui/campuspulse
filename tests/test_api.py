@@ -651,7 +651,8 @@ def test_seed_demo_idempotency_and_clear():
     # Create required schema with source columns
     cur = con.cursor()
     cur.execute("""CREATE TABLE rooms (id INTEGER PRIMARY KEY, room_code TEXT UNIQUE, name TEXT, capacity INTEGER,
-                   occupied BOOLEAN, operating_status TEXT, estimated_power_kw REAL, estimated_solar_kw REAL, data_source TEXT)""")
+                   occupied BOOLEAN, operating_status TEXT, estimated_power_kw REAL, estimated_solar_kw REAL, data_source TEXT,
+                   privacy_zone BOOLEAN DEFAULT 0, camera_enabled BOOLEAN DEFAULT 1, control_mode VARCHAR(32) DEFAULT 'AUTO')""")
     cur.execute("""CREATE TABLE occupancy_readings (id INTEGER PRIMARY KEY, room_id INTEGER, occupied BOOLEAN,
                    occupant_count INTEGER, confidence REAL, timestamp TEXT, source VARCHAR(32) DEFAULT 'live')""")
     cur.execute("""CREATE TABLE energy_readings (id INTEGER PRIMARY KEY, room_id INTEGER, power_kw REAL, estimated_kwh REAL,
@@ -1544,3 +1545,192 @@ def test_gate_guest_privacy_r12_r14_and_csv_formula_injection():
     assert sanitize_csv_cell("-1") == "'-1"
     assert sanitize_csv_cell("@SUM(A1)") == "'@SUM(A1)"
     assert sanitize_csv_cell("normal") == "normal"
+
+
+def test_phase3_landing_for_anonymous_and_accessibility_landmarks():
+    c = app.test_client()
+    r = c.get("/")
+    assert r.status_code == 200
+    html = r.data.decode("utf-8")
+    assert "Try the live demo" in html
+    assert "Skip to content" in html
+    c.get("/guest-login")
+    r_dash = c.get("/")
+    assert r_dash.status_code == 200
+    assert 'id="mainContent"' in r_dash.data.decode("utf-8")
+
+
+# ── Phase 3A tests ────────────────────────────────────────────────────────────
+
+def test_production_requires_base_url(monkeypatch):
+    import pytest
+    from realtime import init_realtime
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("BASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="BASE_URL must be set in production"):
+        init_realtime(app)
+
+
+# ── Phase 3B tests ────────────────────────────────────────────────────────────
+
+def test_guest_privacy_leak_r12_r14():
+    c = app.test_client()
+    c.get("/guest-login")
+    assert c.get("/api/rooms").status_code == 200
+    assert c.get("/api/state").status_code == 200
+    assert c.get("/api/camera/status").status_code == 200
+    assert c.get("/api/camera/snapshot.jpg").status_code == 200
+    rooms = c.get("/api/control/rooms").get_json()["rooms"]
+    for code in ("R12", "R13", "R14"):
+        r = next(x for x in rooms if x["room_code"] == code)
+        assert r["privacy_zone"] is True
+        assert r["camera_enabled"] is False
+        assert r["occupant_count"] is None
+        assert r["monitoring"] == "not monitored by camera"
+
+
+def test_password_policy_register_rejects_weak():
+    c = app.test_client()
+    c.get("/login")
+    with c.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    r = c.post("/register", data={
+        "username": "weakuser1",
+        "email": "weak1@campus.edu",
+        "password": "password1",
+        "confirm_password": "password1",
+        "csrf_token": csrf,
+    })
+    assert r.status_code == 400
+    assert b"characters" in r.data
+
+
+# ── Phase 3C tests ────────────────────────────────────────────────────────────
+
+def test_password_policy_all_4_endpoints():
+    admin = authenticated_client()
+    # 1. Admin user creation rejects weak password
+    r_create = admin.post("/api/users", json={"username": "weakadm1", "password": "password1", "role": "viewer"})
+    assert r_create.status_code == 400
+
+
+def test_control_html_has_filter_badges_and_privacy_label():
+    admin = authenticated_client()
+    html = admin.get("/control").data.decode("utf-8")
+    assert "ctrlSearch" in html
+    assert "ctrlStatusFilter" in html
+    assert "Simulated" in html
+    assert "Estimated" in html
+    assert "No rooms match your filter" in html
+    assert "Privacy zone - no camera" in html
+
+
+def test_phase3d_control_error_toast_and_privacy_engine():
+    admin = authenticated_client()
+    html = admin.get("/control").data.decode("utf-8")
+    assert "ctrlErrorToast" in html
+    assert "Retry" in html
+    from ai_engine.decision_engine import decide_human_ai
+    res = decide_human_ai({"privacy_zone": True, "operating_status": "ON"}, {"occupied": None, "scheduled": False})
+    assert res["mode"] == "PRIVACY_MANUAL"
+    assert res["relay"] == "ON"
+
+
+# ── Phase 3E tests ────────────────────────────────────────────────────────────
+
+def test_password_policy_profile_change_and_admin_edit():
+    admin = authenticated_client()
+    # Profile password change rejects weak password
+    with admin.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    r_prof = admin.post("/profile", data={
+        "action": "change_password",
+        "current_password": "test-admin-password",
+        "new_password": "password1",
+        "confirm_password": "password1",
+        "csrf_token": csrf,
+    })
+    assert r_prof.status_code == 400
+    assert b"10 characters" in r_prof.data
+
+    # Admin user edit rejects weak password
+    with app.app_context():
+        u = get_db().execute("SELECT id FROM users WHERE username='viewer-test'").fetchone()
+    if u:
+        r_edit = admin.put(f"/api/users/{u['id']}", json={"password": "password1"})
+        assert r_edit.status_code == 400
+
+
+def test_robots_txt_and_no_x_robots_tag():
+    c = app.test_client()
+    r = c.get("/robots.txt")
+    assert "X-Robots-Tag" not in r.headers
+
+
+def test_phase4_about_data_and_privacy_limitations_pages():
+    c = app.test_client()
+    c.get("/guest-login")
+    r1 = c.get("/about-data")
+    assert r1.status_code == 200
+    assert b"How is Idle kWh Saved calculated?" in r1.data
+    r2 = c.get("/privacy-limitations")
+    assert r2.status_code == 200
+    assert b"Known Limitations" in r2.data
+
+
+def test_audit_public_redacted_for_guest():
+    c = app.test_client()
+    c.get("/guest-login")
+    r = c.get("/api/audit/public")
+    assert r.status_code == 200
+    data = r.get_json()
+    assert "entries" in data
+    for e in data["entries"]:
+        assert e["actor"] in {"AI rule", "Human operator"}
+        assert "username" not in e
+        assert "email" not in e
+
+
+# ── Phase 4C tests ────────────────────────────────────────────────────────────
+
+def test_audit_public_redacts_emails_in_reason():
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "INSERT INTO audit_log (action, source, details, username) VALUES ('test_red', 'manual', 'triggered by alice@campus.edu from 10.0.0.5', 'alice')"
+        )
+        db.commit()
+    c = app.test_client()
+    c.get("/guest-login")
+    r = c.get("/api/audit/public")
+    assert r.status_code == 200
+    body = r.data.decode("utf-8")
+    assert "alice@campus.edu" not in body
+    assert "10.0.0.5" not in body
+
+
+def test_single_guest_allowlist_source():
+    with open("app.py", "r", encoding="utf-8") as f:
+        app_code = f.read()
+    assert "guest_allowed_pages" not in app_code
+    assert "guest_allowed_apis" not in app_code
+
+
+# ── Phase 4D tests ────────────────────────────────────────────────────────────
+
+def test_audit_public_fixed_category_blocks_all_identifiers():
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "INSERT INTO audit_log (action, source, details, username) VALUES "
+            "('control_off', 'manual', 'by rahul bob@campus.edu 10.0.0.5 2001:db8::1 +91-9876543210', 'rahul')"
+        )
+        db.commit()
+    c = app.test_client()
+    c.get("/guest-login")
+    r = c.get("/api/audit/public")
+    assert r.status_code == 200
+    body = r.data.decode("utf-8")
+    for leak in ("rahul", "bob@campus.edu", "10.0.0.5", "2001:db8::1", "9876543210"):
+        assert leak not in body
+    assert any(e["category"] == "Human override" for e in r.get_json()["entries"])

@@ -15,6 +15,7 @@
   <link href="{{ url_for('static', filename='css/design.css') }}" rel="stylesheet">
 </head>
 <body data-live-refresh="true" data-role="{{ current_user.role if current_user.is_authenticated else 'anon' }}">
+  <a class="skip-link" href="#mainContent">Skip to content</a>
   <aside class="app-sidebar" id="appSidebar">
     <a class="brand" href="/" aria-label="CampusPulse dashboard">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -51,6 +52,8 @@
       {% endif %}
       <a href="/camera-browser" class="{{ 'active' if request.path == '/camera-browser' else '' }}"><span class="nav-icon">&#x1f441;&#xfe0f;</span><span>Browser Camera</span></a>
       <a href="/about" class="{{ 'active' if request.path == '/about' else '' }}"><span class="nav-icon">&#x2139;</span><span>About</span></a>
+      <a href="/about-data" class="{{ 'active' if request.path == '/about-data' else '' }}"><span class="nav-icon">&#x1f4ca;</span><span>About the Data</span></a>
+      <a href="/privacy-limitations" class="{{ 'active' if request.path == '/privacy-limitations' else '' }}"><span class="nav-icon">&#x1f6e1;</span><span>Privacy &amp; Limitations</span></a>
       <a href="/docs/integration" class="{{ 'active' if request.path == '/docs/integration' else '' }}"><span class="nav-icon">&#x1f4da;</span><span>Demo Guide</span></a>
     </nav>
     <div class="sidebar-foot">
@@ -58,7 +61,7 @@
       <div><strong>Simulation</strong><small>Virtual campus</small></div>
     </div>
   </aside>
-  <main class="app-main">
+  <main class="app-main" id="mainContent">
     <header class="topbar" id="topbar">
       <button class="icon-button menu-button" id="menuButton" type="button" aria-label="Open navigation" aria-controls="appSidebar" aria-expanded="false">☰</button>
       <div class="page-heading">
