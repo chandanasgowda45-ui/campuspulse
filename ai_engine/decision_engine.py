@@ -18,7 +18,7 @@ def decide(snapshot, previous_state=None, vacancy_seconds=0, override=None,
         return {"state": "MANUAL_OVERRIDE", "relay": "OFF", "reason": "Attender/Admin Manual Lock OFF override"}
     if snapshot.get("confidence", 1.0) < occupancy_threshold:
         return {"state": "CAMERA_UNAVAILABLE", "relay": "ON", "reason": "CAMERA_UNAVAILABLE; automatic cut-off blocked"}
-    state = classify_room(snapshot["occupied"], snapshot["scheduled"],
+    state = classify_room(snapshot.get("occupied", False), snapshot.get("scheduled", False),
                           snapshot.get("confidence", 1.0), vacancy_seconds,
                           vacancy_threshold)
     if snapshot.get("scheduled"):

@@ -159,3 +159,11 @@ def esg_report():
     output = Path(current_app.root_path) / "data" / "reports" / "campuspulse_esg.pdf"
     generate_summary_pdf(output, summary)
     return send_file(output, as_attachment=True, download_name="campuspulse_esg.pdf")
+
+
+def sanitize_csv_cell(val):
+    """Neutralize CSV formula injection (cells starting with =, +, -, @)."""
+    s = "" if val is None else str(val)
+    if s and s[0] in ("=", "+", "-", "@"):
+        return "'" + s
+    return s

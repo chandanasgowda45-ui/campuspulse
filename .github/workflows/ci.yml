@@ -1,0 +1,29 @@
+name: CampusPulse CI
+
+on:
+  push:
+    branches: [main, "polish/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-test-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-deploy.txt
+          pip install pytest ruff pip-audit
+      - name: Lint with ruff
+        run: ruff check .
+      - name: Run pytest
+        env:
+          CAMERA_MODE: simulated
+          ENABLE_WEBCAM: "false"
+        run: pytest
+      - name: Dependency audit
+        run: pip-audit -r requirements-deploy.txt

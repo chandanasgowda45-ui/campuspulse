@@ -173,3 +173,16 @@ Render's free PostgreSQL tier expires after 30 days. Set `DATABASE_URL` in Rende
 ## Uptime Keep-Alive (Cold-Start Mitigation)
 
 Render free web services spin down after 15 minutes of inactivity. Point an external uptime monitor (e.g., UptimeRobot) at `GET /healthz` every 10–14 minutes to keep the worker warm.
+
+
+## Architecture Diagram
+
+```mermaid
+flowchart LR
+  S["Simulated occupancy source (swappable for real sensors)"] --> O["Occupancy State (Simulated)"]
+  O --> E["5-Level Priority Engine (decide_human_ai)"]
+  T["Timetable & Manual Hold"] --> E
+  E --> R["Virtual Relay Gateway"]
+  R --> A["Audit Log & ESG"]
+  R --> D["Dashboard / Control Center / 3D Twin"]
+```

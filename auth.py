@@ -963,3 +963,17 @@ def email_code_resend():
     db.commit()
 
     return jsonify({"success": True, "message": "A fresh sign-in code has been sent."})
+
+
+COMMON_PASSWORDS = frozenset({
+    "password", "password123", "1234567890", "admin12345", "qwerty1234", "campuspulse", "letmein123"
+})
+
+
+def validate_password_policy(password: str):
+    """Enforce min length 10 and block common passwords. Returns (ok, error_msg)."""
+    if not password or len(password) < 10:
+        return False, "Password must be at least 10 characters."
+    if password.lower() in COMMON_PASSWORDS:
+        return False, "Password is too common. Choose a stronger password."
+    return True, None

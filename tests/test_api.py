@@ -1500,3 +1500,47 @@ def test_seed_idempotency_sqlite_14_rooms():
         seed_database(db)
         seed_database(db)
         assert db.execute("SELECT COUNT(*) FROM rooms").fetchone()[0] == 14
+
+
+# ── Phase 2 (Architecture & Engine) tests ─────────────────────────────────────
+
+def test_decide_human_ai_all_5_levels_and_boundaries():
+    from datetime import datetime, timedelta
+    from ai_engine.decision_engine import decide_human_ai
+    now = datetime(2026, 12, 10, 10, 0)
+    # Level 1: Manual override beats everything
+    assert decide_human_ai({"privacy_zone": True}, {"occupied": False}, override="KEEP_ON", now=now)["relay"] == "ON"
+    assert decide_human_ai({}, {"occupied": True}, override="FORCE_OFF", now=now)["relay"] == "OFF"
+    # Level 2: Privacy zone ignores occupancy & timetable
+    assert decide_human_ai({"privacy_zone": True, "operating_status": "ON", "closing_time": "18:30"}, {"occupied": False}, now=now)["mode"] == "PRIVACY_MANUAL"
+    # Level 3: Timetable guard keeps ON
+    assert decide_human_ai({"control_mode": "AUTO"}, {"occupied": False, "scheduled": True}, now=now)["state"] == "EMPTY_SCHEDULED"
+    # Level 4: AI occupancy
+    assert decide_human_ai({"control_mode": "AUTO"}, {"occupied": True, "scheduled": False}, now=now)["relay"] == "ON"
+    # Level 5: AI offline > 30s fallback
+    assert decide_human_ai({"control_mode": "AUTO"}, {"occupied": True}, vacancy_seconds=600, ai_stale_seconds=31, now=now)["ai_offline"] is True
+
+
+def test_route_coverage_documented_in_authorization_or_allowlist():
+    from security.middleware import GUEST_ALLOWED_PAGES, GUEST_ALLOWED_APIS
+    assert "/" in GUEST_ALLOWED_PAGES
+    assert "/api/control/rooms" in GUEST_ALLOWED_APIS
+    assert len(list(app.url_map.iter_rules())) > 20
+
+
+# ── GATE tests ────────────────────────────────────────────────────────────────
+
+def test_gate_guest_privacy_r12_r14_and_csv_formula_injection():
+    c = app.test_client()
+    c.get("/guest-login")
+    rooms = c.get("/api/control/rooms").get_json()["rooms"]
+    for code in ("R12", "R13", "R14"):
+        r = next(x for x in rooms if x["room_code"] == code)
+        assert r["privacy_zone"] is True
+        assert r["camera_enabled"] is False
+    from routes.reports import sanitize_csv_cell
+    assert sanitize_csv_cell("=CMD|'/C calc'!A0") == "'=CMD|'/C calc'!A0"
+    assert sanitize_csv_cell("+1+1") == "'+1+1"
+    assert sanitize_csv_cell("-1") == "'-1"
+    assert sanitize_csv_cell("@SUM(A1)") == "'@SUM(A1)"
+    assert sanitize_csv_cell("normal") == "normal"

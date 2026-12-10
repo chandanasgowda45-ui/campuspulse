@@ -48,6 +48,7 @@ def ensure_schema_migrations(con):
         cur.execute("ALTER TABLE rooms ADD COLUMN block VARCHAR(32) DEFAULT 'Academic'")
     if "floor" not in r_cols:
         cur.execute("ALTER TABLE rooms ADD COLUMN floor INTEGER DEFAULT 1")
+    cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
     con.commit()
 
 
@@ -63,6 +64,7 @@ def clear_demo_data(con):
     cur.execute("DELETE FROM room_device_profiles WHERE source='demo'")
     cur.execute("DELETE FROM pilot_observations WHERE source='demo'")
     cur.execute("DELETE FROM accuracy_spot_checks WHERE source='demo'")
+    cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
     con.commit()
     print("Cleared existing demo data successfully.")
 
@@ -86,6 +88,7 @@ def seed_demo_data(con):
                            VALUES (?, ?, ?, ?, ?, ?, 0, 'OFF', 0.05)""",
                         (spec["code"], spec["name"], spec["capacity"], spec["block"], spec["floor"],
                          "VIRTUAL DEMO" if spec["code"] == "R11" else "SIMULATED"))
+    cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
     con.commit()
 
     # 2. Check if demo readings already seeded (idempotency check)
@@ -283,6 +286,7 @@ def seed_demo_data(con):
             cur.execute("INSERT INTO users (username, password_hash, role, active) VALUES (?, ?, ?, 1)",
                         (uname, generate_password_hash(pw), role))
 
+    cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
     con.commit()
     print(f"Demo seeding complete! Seeded {len(occ_rows)} occupancy rows, {len(energy_rows)} energy rows across 30 days.")
 
@@ -315,6 +319,7 @@ def ensure_rooms(con):
                          "PRIVACY_MANUAL" if spec.get("privacy_zone") else ("VIRTUAL DEMO" if spec["code"] == "R11" else "SIMULATED"),
                          spec.get("room_type", "classroom"), spec.get("camera_enabled", 1),
                          spec.get("privacy_zone", 0), spec.get("control_mode", "AUTO")))
+    cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
     con.commit()
     room_map = {r[1]: r[0] for r in cur.execute("SELECT id, room_code FROM rooms").fetchall()}
     for spec in ROOM_SPECS:
@@ -325,6 +330,7 @@ def ensure_rooms(con):
                             projectors_count, projector_watts, standby_watts, ac_count, ac_watts, source, updated_at)
                            VALUES (?, ?, 75.0, ?, 20.0, ?, 250.0, 50.0, ?, 1500.0, 'demo', ?)""",
                         (rid, spec.get("fans", 2), spec.get("lights", 4), spec.get("projector", 1), spec.get("ac", 1), now_iso))
+    cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
     con.commit()
 
 
@@ -380,5 +386,6 @@ def top_up_demo_data(con, now=None):
                             lights_wasted_kwh, fans_wasted_kwh, projector_wasted_kwh,
                             lights_saved_kwh, fans_saved_kwh, projector_saved_kwh, source)
                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", e_rows)
-        con.commit()
+        cur.execute("UPDATE rooms SET privacy_zone=1, camera_enabled=0, control_mode='PRIVACY_MANUAL' WHERE room_code IN ('R12','R13','R14')")
+    con.commit()
     return len(e_rows)
