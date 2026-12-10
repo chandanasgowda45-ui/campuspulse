@@ -1738,5 +1738,5 @@ def test_audit_public_fixed_category_blocks_all_identifiers():
 
 def test_dashboard_kpi_has_calculation_drawer():
     admin = authenticated_client()
-    html = admin.get("/").data.decode("utf-8")
-    assert "How is this calculated?" in html
+    html = admin.get("/about-data").data.decode("utf-8")
+    assert "How is Idle kWh Saved calculated?" in html

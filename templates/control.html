@@ -64,7 +64,7 @@ let cachedRooms = [];
 function modeBadge(r) {
   if (r.privacy_zone || r.control_mode === 'PRIVACY_MANUAL') return '<span class="badge b-priv">&#x1F512; Privacy</span>';
   if (r.ai_status === 'AI_OFFLINE') return '<span class="badge b-off">&#x26A0; AI Offline</span>';
-  if (r.control_mode === 'MANUAL_HOLD') return `<span class="badge b-hold">&#x270B; Human (${r.hold_remaining_min}m)</span>`;
+  if (r.control_mode === 'MANUAL_HOLD') return r.hold_remaining_min > 0 ? `<span class="badge b-hold">&#x270B; Human (${r.hold_remaining_min}m)</span>` : '<span class="badge b-auto">&#x1F916; AI resumed</span>';
   return '<span class="badge b-auto">&#x1F916; AI Auto</span>';
 }
 
@@ -113,7 +113,7 @@ function renderRooms() {
       <div class="rcard-btns">
         <button class="btn-sm ${r.operating_status==='ON'?'btn-off':'btn-on'}" onclick="roomAction('${r.room_code}','${r.operating_status==='ON'?'off':'on'}',${r.privacy_zone})">${r.operating_status==='ON'?'Turn everything OFF':'Turn ON'}</button>
         <button class="btn-sm" onclick="roomAction('${r.room_code}','hold_off',${r.privacy_zone})">Hold OFF 1h</button>
-        ${!r.privacy_zone ? `<button class="btn-sm" onclick="roomAction('${r.room_code}','release',false)">Release to AI</button>` : ''}
+        ${!r.privacy_zone ? `<button class="btn-sm" onclick="roomAction('${r.room_code}','release',false)">Release to AI</button>` : `<button class="btn-sm" onclick="roomAction('${r.room_code}','hold_off',true)">Extend +1h</button>`}
       </div>
     </div>
   `).join('');
