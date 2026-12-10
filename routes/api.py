@@ -64,8 +64,7 @@ def compute_room_power_kw(device_states, room_id=None, db=None):
 
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
-_simulation = {"running": False, "thread": None, "speed": 1.0}
-_lock = threading.Lock()
+from core.state import _lock, _simulation
 _room_controls = {}
 _room11_vision = {
     "count": 0,

@@ -2,7 +2,7 @@ from app import app
 from ai_engine.decision_engine import decide
 from database.db import get_db
 from database.settings import SETTING_DEFAULTS, load_settings
-from routes.api import _simulation
+from core.state import _simulation
 import time
 import sqlite3
 from datetime import datetime
