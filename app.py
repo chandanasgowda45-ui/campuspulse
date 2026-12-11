@@ -64,6 +64,8 @@ def create_app(config_class=Config):
                 return None
             if request.path.startswith("/api/") and not current_user.is_authenticated:
                 return jsonify({"error": "Authentication required"}), 401
+            # Apple posts this callback cross-site, so it cannot carry our CSRF token.
+            # The handler must remain 404/501 until provider state/signature validation exists.
             if request.path in {"/login", "/register", "/verify-email", "/forgot-password", "/reset-password", "/auth/apple/callback"}:
                 return None
             supplied = request.headers.get("X-CSRF-Token")
