@@ -74,22 +74,23 @@ def decide_human_ai(room, snapshot, previous_state=None, vacancy_seconds=0,
 
     # 2. Privacy-zone rules (no camera, no AI ever)
     if privacy_zone:
-        closing_time = room.get("closing_time") or "18:30"
-        try:
-            hh, mm = [int(x) for x in str(closing_time).split(":")[:2]]
-            now_mins = now_dt.hour * 60 + now_dt.minute
-            close_mins = hh * 60 + mm
-            if now_mins >= close_mins:
-                return {"state": "PRIVACY_CLOSING_OFF", "relay": "OFF",
-                        "reason": f"Privacy zone closing time ({closing_time}) reached",
-                        "mode": "PRIVACY_MANUAL", "hold_expired": hold_expired, "ai_offline": False}
-            if close_mins - 10 <= now_mins < close_mins:
-                return {"state": "PRIVACY_CLOSING_WARNING", "relay": room.get("operating_status", "ON"),
-                        "reason": f"Privacy zone closing in {close_mins - now_mins}m ({closing_time})",
-                        "mode": "PRIVACY_MANUAL", "hold_expired": hold_expired, "ai_offline": False}
-        except Exception:
-            pass
-        return {"state": "PRIVACY_MANUAL", "relay": room.get("operating_status", "OFF"),
+        closing_time = room.get("closing_time")
+        if closing_time:
+            try:
+                hh, mm = [int(x) for x in str(closing_time).split(":")[:2]]
+                now_mins = now_dt.hour * 60 + now_dt.minute
+                close_mins = hh * 60 + mm
+                if now_mins >= close_mins:
+                    return {"state": "PRIVACY_CLOSING_OFF", "relay": "OFF",
+                            "reason": f"Privacy zone closing time ({closing_time}) reached",
+                            "mode": "PRIVACY_MANUAL", "hold_expired": hold_expired, "ai_offline": False}
+                if close_mins - 10 <= now_mins < close_mins:
+                    return {"state": "PRIVACY_CLOSING_WARNING", "relay": room.get("operating_status", "ON"),
+                            "reason": f"Privacy zone closing in {close_mins - now_mins}m ({closing_time})",
+                            "mode": "PRIVACY_MANUAL", "hold_expired": hold_expired, "ai_offline": False}
+            except Exception:
+                pass
+        return {"state": "PRIVACY_MANUAL", "relay": room.get("operating_status", "ON"),
                 "reason": "Privacy zone: human control only (no camera/AI)",
                 "mode": "PRIVACY_MANUAL", "hold_expired": hold_expired, "ai_offline": False}
 

@@ -38,6 +38,18 @@ def test_engine_level2_privacy_zone_ignores_occupancy():
     assert res["mode"] == "PRIVACY_MANUAL" and res["relay"] == "ON"
 
 
+def test_privacy_zone_without_closing_time_is_time_invariant():
+    room = {"privacy_zone": True, "operating_status": "ON"}
+    snapshot = {"occupied": None, "scheduled": False}
+
+    morning = decide_human_ai(room, snapshot, now=datetime(2026, 12, 10, 9, 0))
+    late_night = decide_human_ai(room, snapshot, now=datetime(2026, 12, 10, 23, 0))
+
+    assert morning == late_night
+    assert morning["mode"] == "PRIVACY_MANUAL"
+    assert morning["relay"] == "ON"
+
+
 def test_engine_level2_privacy_zone_closing_time_cutoff():
     now = datetime(2026, 12, 10, 18, 30)
     room = {"privacy_zone": True, "operating_status": "ON", "closing_time": "18:30"}

@@ -157,6 +157,7 @@ def esg_report():
         "Room-wise savings table": room_savings,
     }
     output = Path(current_app.root_path) / "data" / "reports" / "campuspulse_esg.pdf"
+    output.parent.mkdir(parents=True, exist_ok=True)
     generate_summary_pdf(output, summary)
     return send_file(output, as_attachment=True, download_name="campuspulse_esg.pdf")
 

@@ -15,6 +15,28 @@ class AIProviderError(Exception):
     pass
 
 
+def _sanitize_sensitive_text(text):
+    """Redact credentials and sensitive assignments before sending text to providers."""
+    if not text:
+        return text
+    sanitized = re.sub(
+        r"(?i)\b(password|passwd|password_hash|token|api[_ -]?key|secret)\b\s*[:=]\s*[^\s,;]+",
+        "[REDACTED]",
+        str(text),
+    )
+    sanitized = re.sub(
+        r"(?i)(Bearer\s+)[A-Za-z0-9._~+/=-]+",
+        r"\1[REDACTED]",
+        sanitized,
+    )
+    sanitized = re.sub(
+        r"(?i)([?&](?:key|token|api_key|password)=)[^&\s]+",
+        r"\1[REDACTED]",
+        sanitized,
+    )
+    return sanitized
+
+
 def _clean_reasoning_and_markdown(text: str) -> str:
     """Strip reasoning blocks (e.g., <thought>...</thought> or leading thoughts) if present."""
     if not text:
@@ -26,6 +48,8 @@ def _clean_reasoning_and_markdown(text: str) -> str:
 
 def call_openrouter(prompt: str, system: str = None, api_key: str = None, model: str = None, timeout: int = 10):
     """Call OpenRouter chat completions API."""
+    prompt = _sanitize_sensitive_text(prompt)
+    system = _sanitize_sensitive_text(system)
     key = api_key or os.getenv("OPENROUTER_API_KEY", "") or os.getenv("AI_API_KEY", "")
     if not key:
         raise ValueError("OPENROUTER_API_KEY is not configured")
@@ -70,6 +94,8 @@ def call_openrouter(prompt: str, system: str = None, api_key: str = None, model:
 
 def call_gemini(prompt: str, system: str = None, api_key: str = None, model: str = None, timeout: int = 10):
     """Call Google Gemini REST API (v1beta) directly via HTTPS, trying x-goog-api-key header or ?key= param."""
+    prompt = _sanitize_sensitive_text(prompt)
+    system = _sanitize_sensitive_text(system)
     key = api_key or os.getenv("GEMINI_API_KEY", "")
     if not key:
         raise ValueError("GEMINI_API_KEY is not configured")

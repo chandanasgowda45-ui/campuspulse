@@ -1,5 +1,11 @@
 # Changelog
 
+## [Phase 1] - 2026-12-11
+### Stability
+- Fixed ESG PDF generation to create its output directory automatically.
+- Ensured privacy zones without an explicit closing time remain ON regardless of time of day.
+- Added database-grounded fallback handling for unavailable AI providers and prompt credential sanitization.
+
 ## [polish/9-5] - 2026-12-10
 ### Security & Stability
 - Added security headers (`Content-Security-Policy-Report-Only`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `HSTS`) and `POST /csp-report`.

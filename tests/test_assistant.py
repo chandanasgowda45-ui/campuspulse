@@ -149,10 +149,16 @@ def test_prompt_excludes_passwords_and_tokens(monkeypatch):
         return MockResponse()
 
     monkeypatch.setattr(requests, "post", fake_post)
-    client.generate("question", "context")
+    client.generate(
+        "Password=prompt-password-1 Token=prompt-token-2 API_KEY=prompt-api-key-3",
+        "context",
+    )
     body_str = json.dumps(captured["json"])
     assert "server-secret-token" not in body_str
     assert "password" not in body_str.lower()
+    assert "prompt-password-1" not in body_str
+    assert "prompt-token-2" not in body_str
+    assert "prompt-api-key-3" not in body_str
 
 
 def test_read_only_tools_execute():
