@@ -44,6 +44,15 @@ def authenticated_client(username="test-admin", password="test-admin-password"):
     return client
 
 
+def guest_login_client():
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as session:
+        csrf = session["_csrf_token"]
+    client.post("/guest-login", data={"csrf_token": csrf})
+    return client
+
+
 def ensure_role_user(username, password, role):
     with app.app_context():
         db = get_db()
@@ -392,6 +401,37 @@ def test_assistant_api_failure_uses_fallback(monkeypatch):
                            json={"question": "Summarize energy use"})
     assert response.status_code == 200
     assert response.get_json()["status"] == "fallback"
+
+
+def test_assistant_endpoint_rate_limit_is_deterministic(monkeypatch):
+    from security.rate_limiting import limiter
+    from ai import assistant as assistant_module
+
+    class FakeClient:
+        provider = "mock"
+        model = "mock-model"
+
+        def is_configured(self):
+            return True
+
+        def chat(self, **kwargs):
+            return "Mocked assistant answer", ["campus summary"], False, None
+
+    monkeypatch.setattr(assistant_module, "assistant_client", FakeClient())
+    limiter.enabled = True
+    limiter.reset()
+    client = authenticated_client()
+
+    for _ in range(20):
+        response = client.post("/api/assistant/chat", json={"question": "Status"})
+        assert response.status_code == 200
+
+    blocked = client.post("/api/assistant/chat", json={"question": "Status"})
+    assert blocked.status_code == 429
+    assert "Retry-After" in blocked.headers
+    if blocked.is_json:
+        assert blocked.get_json()["error"] == "rate_limited"
+    limiter.reset()
 
 
 def test_assistant_all_roles_can_chat():
@@ -869,7 +909,7 @@ def test_healthz_endpoint():
 def test_guest_cannot_change_settings():
     client = app.test_client()
     # Log in as guest
-    client.get("/guest-login")
+    client = guest_login_client()
     # Attempt to modify settings as guest
     res = client.put("/api/settings", json={"electricity_tariff_inr": 12.0})
     assert res.status_code == 403
@@ -929,7 +969,7 @@ def test_guest_reads_all_endpoints():
     import os
     os.environ.setdefault("CAMERA_MODE", "simulated")
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     endpoints = [
         "/api/health",
         "/api/rooms",
@@ -953,7 +993,7 @@ def test_snapshot_200_simulated_mode():
     import os
     os.environ["CAMERA_MODE"] = "simulated"
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     r = c.get("/api/camera/snapshot.jpg")
     assert r.status_code == 200
     ct = r.headers.get("Content-Type", "")
@@ -1009,7 +1049,7 @@ def test_old_urls_load():
         assert label in html, f"Missing sidebar section '{label}'"
     # Verify import-data requires admin
     guest = app.test_client()
-    guest.get("/guest-login")
+    guest = guest_login_client()
     r2 = guest.get("/admin/import-data")
     assert r2.status_code in (302, 403), f"Guest should not access import-data, got {r2.status_code}"
 
@@ -1243,7 +1283,7 @@ def test_hosted_mode_all_pages_and_get_routes_as_guest_and_admin(monkeypatch):
         assert r.status_code == 200, f"Admin GET {path} returned {r.status_code}"
 
     guest = app.test_client()
-    guest.get("/guest-login")
+    guest = guest_login_client()
     for path in ("/", "/rooms", "/twin", "/control", "/welcome", "/about", "/api/control/rooms", "/healthz"):
         r = guest.get(path)
         assert r.status_code == 200, f"Guest GET {path} returned {r.status_code}"
@@ -1275,7 +1315,7 @@ def test_twin_device_group_master_and_guest_403():
     assert all(v == "OFF" for v in r2.get_json()["devices"].values())
 
     guest = app.test_client()
-    guest.get("/guest-login")
+    guest = guest_login_client()
     assert guest.post("/api/control/room/R01", json={"action": "off"}).status_code == 403
 
     with app.app_context():
@@ -1418,7 +1458,7 @@ def test_security_headers_and_guest_restrictions():
     assert r.headers.get("X-Content-Type-Options") == "nosniff"
     assert r.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
 
-    c.get("/guest-login")
+    c = guest_login_client()
     assert c.get("/camera-browser").status_code == 403
 
     # Simulate expired guest session
@@ -1438,6 +1478,7 @@ def test_csp_report_and_simulator_low_capacity():
 
 def test_csrf_rejects_without_token_and_accepts_valid_token():
     from flask.testing import FlaskClient
+    previous_class = app.test_client_class
     app.test_client_class = FlaskClient
     c = app.test_client()
     c.get("/login")
@@ -1459,6 +1500,7 @@ def test_csrf_rejects_without_token_and_accepts_valid_token():
         headers={"X-CSRF-Token": csrf},
     )
     assert accepted.status_code == 200
+    app.test_client_class = previous_class
 
 
 def test_socketio_connect():
@@ -1472,7 +1514,7 @@ def test_socketio_connect():
 def test_guest_allowlist_and_expiry(monkeypatch):
     import time as _t
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     # Allowed before expiry
     assert c.get("/").status_code == 200
     assert c.get("/api/rooms").status_code == 200
@@ -1504,7 +1546,7 @@ def test_database_url_normalization_and_csp_report():
 
 def test_guest_socketio_connect_and_favicon_and_rooms_detail():
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     sc = socketio.test_client(app, flask_test_client=c)
     assert sc.is_connected()
     sc.disconnect()
@@ -1564,7 +1606,7 @@ def test_route_coverage_documented_in_authorization_or_allowlist():
 
 def test_gate_guest_privacy_r12_r14_and_csv_formula_injection():
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     rooms = c.get("/api/control/rooms").get_json()["rooms"]
     for code in ("R12", "R13", "R14"):
         r = next(x for x in rooms if x["room_code"] == code)
@@ -1585,7 +1627,7 @@ def test_phase3_landing_for_anonymous_and_accessibility_landmarks():
     html = r.data.decode("utf-8")
     assert "Try the live demo" in html
     assert "Skip to content" in html
-    c.get("/guest-login")
+    c = guest_login_client()
     r_dash = c.get("/")
     assert r_dash.status_code == 200
     assert 'id="mainContent"' in r_dash.data.decode("utf-8")
@@ -1606,7 +1648,7 @@ def test_production_requires_base_url(monkeypatch):
 
 def test_guest_privacy_leak_r12_r14():
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     assert c.get("/api/rooms").status_code == 200
     assert c.get("/api/state").status_code == 200
     assert c.get("/api/camera/status").status_code == 200
@@ -1700,7 +1742,7 @@ def test_robots_txt_and_no_x_robots_tag():
 
 def test_phase4_about_data_and_privacy_limitations_pages():
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     r1 = c.get("/about-data")
     assert r1.status_code == 200
     assert b"How is Idle kWh Saved calculated?" in r1.data
@@ -1711,7 +1753,7 @@ def test_phase4_about_data_and_privacy_limitations_pages():
 
 def test_audit_public_redacted_for_guest():
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     r = c.get("/api/audit/public")
     assert r.status_code == 200
     data = r.get_json()
@@ -1732,7 +1774,7 @@ def test_audit_public_redacts_emails_in_reason():
         )
         db.commit()
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     r = c.get("/api/audit/public")
     assert r.status_code == 200
     body = r.data.decode("utf-8")
@@ -1758,7 +1800,7 @@ def test_audit_public_fixed_category_blocks_all_identifiers():
         )
         db.commit()
     c = app.test_client()
-    c.get("/guest-login")
+    c = guest_login_client()
     r = c.get("/api/audit/public")
     assert r.status_code == 200
     body = r.data.decode("utf-8")
@@ -1777,7 +1819,7 @@ def test_dashboard_kpi_has_calculation_drawer():
 
 def test_extend_hold_guest_403_and_admin_200():
     guest = app.test_client()
-    guest.get("/guest-login")
+    guest = guest_login_client()
     assert guest.post("/api/control/room/R12", json={"action": "hold_off", "confirm_privacy": True}).status_code == 403
 
     admin = authenticated_client()
@@ -1799,7 +1841,7 @@ def test_robots_txt_allows_all_and_landing_og_tags():
 
 def test_audit_trail_page_guest_redacted_and_admin_csv_export():
     guest = app.test_client()
-    guest.get("/guest-login")
+    guest = guest_login_client()
     r_g = guest.get("/audit-trail")
     assert r_g.status_code == 200
     assert b"Export CSV" not in r_g.data

@@ -439,6 +439,54 @@ def test_login_and_password_reset_are_rate_limited(monkeypatch):
     limiter.reset()
 
 
+def test_guest_login_get_is_not_allowed_and_post_requires_csrf():
+    from flask.testing import FlaskClient
+    previous_class = app.test_client_class
+    app.test_client_class = FlaskClient
+    client = app.test_client()
+    assert client.get("/guest-login").status_code == 405
+
+    client.get("/login")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    assert client.post("/guest-login").status_code == 403
+    assert client.post("/guest-login", data={"csrf_token": csrf}).status_code in {200, 302}
+    app.test_client_class = previous_class
+
+
+def test_spoofed_forwarded_for_does_not_bypass_rate_limit(monkeypatch):
+    from security.rate_limiting import limiter
+    limiter.enabled = True
+    limiter.reset()
+
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+
+    for i in range(20):
+        headers = {"X-Forwarded-For": f"198.51.100.{i}, 203.0.113.10"}
+        response = client.post(
+            "/login",
+            data={"username": "invalid", "password": "invalid", "csrf_token": csrf},
+            headers=headers,
+        )
+    blocked = client.post(
+        "/login",
+        data={"username": "invalid", "password": "invalid", "csrf_token": csrf},
+        headers={"X-Forwarded-For": "192.0.2.99, 203.0.113.10"},
+    )
+    assert blocked.status_code == 429
+    assert "Retry-After" in blocked.headers
+    limiter.reset()
+
+
+def test_apple_callback_disabled_returns_404():
+    client = app.test_client()
+    assert client.post("/auth/apple/callback").status_code == 404
+    assert client.get("/auth/apple/callback").status_code == 404
+
+
 def test_email_code_resend_cooldown(monkeypatch):
     import auth
     from security.rate_limiting import limiter
@@ -456,7 +504,8 @@ def test_email_code_resend_cooldown(monkeypatch):
     assert first.status_code == 200
     second = client.post("/auth/email-code/resend", data={"csrf_token": csrf})
     assert second.status_code == 429
-    assert b"1 per 1 minute" in second.data.lower()
+    assert b"too many requests" in second.data.lower()
+    assert "Retry-After" in second.headers
 
 
 # ---------------------------------------------------------------------------

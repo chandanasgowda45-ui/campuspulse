@@ -2,6 +2,7 @@ import os
 import pathlib
 import sqlite3
 import datetime
+import pytest
 
 # Register explicit sqlite3 adapters/converters early for all test executions
 sqlite3.register_adapter(datetime.datetime, lambda d: d.isoformat(" "))
@@ -23,6 +24,16 @@ def pytest_configure(config):
     os.environ.setdefault("ADMIN_USERNAME", "test-admin")
     os.environ.setdefault("ADMIN_PASSWORD", "test-admin-password")
     os.environ.setdefault("SESSION_SECRET", "test-only-session-secret")
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter_between_tests():
+    from security.rate_limiting import limiter
+    limiter.enabled = False
+    limiter.reset()
+    yield
+    limiter.enabled = False
+    limiter.reset()
 
 
 def pytest_sessionfinish(session, exitstatus):
