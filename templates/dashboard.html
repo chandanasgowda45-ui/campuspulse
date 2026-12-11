@@ -16,7 +16,7 @@
     <strong>🎯 Presenter Mode Active:</strong>
     <span style="color:var(--text-muted); font-size:13px; margin-left:8px;">Follow the 6-step live demo sequence to demonstrate zero hardware, real webcam tracking & 3D virtual relays.</span>
   </div>
-  <button class="btn btn-primary" id="btnToggleDemoOverlay" style="padding:4px 12px; font-size:12px;" onclick="toggleDemoGuideOverlay()">Demo Sequence Guide</button>
+  <button class="btn btn-primary" id="btnToggleDemoOverlay" style="padding:4px 12px; font-size:12px;" data-csp-click="toggleDemoGuideOverlay">Demo Sequence Guide</button>
 </div>
 
 <!-- Modal Overlay for Presenter Walkthrough -->
@@ -24,7 +24,7 @@
   <div class="panel" style="max-width:540px; width:92%; background:white; max-height:85vh; overflow-y:auto; padding:24px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
       <h3 style="margin:0;">Presenter 6-Step Walkthrough</h3>
-      <button onclick="toggleDemoGuideOverlay()" style="background:none; border:none; font-size:20px; cursor:pointer;">✕</button>
+      <button data-csp-click="toggleDemoGuideOverlay" style="background:none; border:none; font-size:20px; cursor:pointer;">✕</button>
     </div>
     <ol style="line-height:1.8; padding-left:20px; color:var(--text-primary); font-size:14px;">
       <li><strong>Step 1: Start Simulation</strong> — Click the <code style="color:#0284c7;">▶ Start simulation</code> button to generate live occupancy telemetry.</li>
@@ -35,7 +35,7 @@
       <li><strong>Step 6: ESG & Audit Trail</strong> — View <a href="/esg/print" target="_blank">Printable ESG Report</a> and verify zero-image optical privacy proof.</li>
     </ol>
     <div style="text-align:right; margin-top:16px;">
-      <button class="btn btn-primary" onclick="toggleDemoGuideOverlay()">Got it, let's demo</button>
+      <button class="btn btn-primary" data-csp-click="toggleDemoGuideOverlay">Got it, let's demo</button>
     </div>
   </div>
 </div>
@@ -198,11 +198,11 @@
   <div class="chart-wrap"><canvas id="historyChart" aria-label="Room energy history"></canvas></div>
 </section>
 {% endblock %}
-{% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}
+{% block scripts %}<script nonce="{{ g.csp_nonce }}">window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}
 
 
 <script src="{{ url_for('static', filename='js/liquid_gauge.js') }}"></script>
-<script>
+<script nonce="{{ g.csp_nonce }}">
   document.addEventListener('DOMContentLoaded', () => {
     const el = document.getElementById('liquidGaugeCanvas');
     if (el && window.renderLiquidGauge) {

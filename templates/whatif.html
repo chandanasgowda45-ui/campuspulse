@@ -84,7 +84,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ g.csp_nonce }}">
 async function loadWhatIf() {
   const delay = document.getElementById("delayRange").value;
   document.getElementById("delayVal").textContent = delay;

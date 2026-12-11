@@ -76,7 +76,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ g.csp_nonce }}">
   const csrf = '{{ csrf_token() }}';
 
   document.querySelectorAll('.role-select').forEach(sel => {

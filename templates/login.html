@@ -166,7 +166,7 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-  <script>
+  <script nonce="{{ g.csp_nonce }}">
     const tabSignIn = document.getElementById('tabSignInBtn');
     const tabEmailCode = document.getElementById('tabEmailCodeBtn');
     const tabSignUp = document.getElementById('tabSignUpBtn');
@@ -225,7 +225,7 @@
 <section id="about-story" style="max-width:1040px;margin:32px auto;padding:24px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;color:#0f172a;">
   <div style="position:sticky;top:8px;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:rgba(248,250,252,0.95);border:1px solid #e2e8f0;border-radius:10px;margin-bottom:20px;">
     <strong>Smart Classroom Energy Monitor</strong>
-    <a href="#top" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;" style="background:#0284c7;color:#fff;padding:6px 14px;border-radius:6px;text-decoration:none;font-size:0.82rem;font-weight:700;">Log in</a>
+    <a href="#top" data-csp-click="scrollToLogin" style="background:#0284c7;color:#fff;padding:6px 14px;border-radius:6px;text-decoration:none;font-size:0.82rem;font-weight:700;">Log in</a>
   </div>
 
   <div class="story-reveal" style="text-align:center;padding:20px 10px;background:linear-gradient(135deg,#ecfeff,#f0f9ff,#faf5ff);border-radius:12px;">
@@ -258,14 +258,14 @@
   </div>
 
   <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px;">
-    <a href="#top" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;" style="background:#0284c7;color:#fff;padding:8px 18px;border-radius:8px;text-decoration:none;font-weight:700;">Log in</a>
+    <a href="#top" data-csp-click="scrollToLogin" style="background:#0284c7;color:#fff;padding:8px 18px;border-radius:8px;text-decoration:none;font-weight:700;">Log in</a>
     <a href="/guest-login" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;padding:8px 18px;border-radius:8px;text-decoration:none;font-weight:700;">Continue as guest</a>
     {% if google_enabled %}
     <a href="/auth/google/login" style="background:#fff;color:#0f172a;border:1px solid #cbd5e1;padding:8px 18px;border-radius:8px;text-decoration:none;font-weight:700;">Continue with Google</a>
     {% endif %}
   </div>
 </section>
-<script>
+<script nonce="{{ g.csp_nonce }}">
 (() => {
   if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const obs = new IntersectionObserver(entries => {

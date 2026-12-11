@@ -52,7 +52,7 @@
   </aside>
 </section>
 {% endblock %}
-{% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/settings.js') }}"></script>{% endblock %}
+{% block scripts %}<script nonce="{{ g.csp_nonce }}">window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/settings.js') }}"></script>{% endblock %}
 
 
 <section style="margin-top:20px;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;">

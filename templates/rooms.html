@@ -19,4 +19,4 @@
   <div class="mobile-cards" id="roomsMobileCards"><div class="loading-skeleton">Loading room readings…</div></div>
 </section>
 {% endblock %}
-{% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/rooms.js') }}"></script>{% endblock %}
+{% block scripts %}<script nonce="{{ g.csp_nonce }}">window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/rooms.js') }}"></script>{% endblock %}

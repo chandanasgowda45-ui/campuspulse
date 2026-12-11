@@ -54,7 +54,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ g.csp_nonce }}">
 (function() {
   const streamImg = document.getElementById('cameraStreamImg');
   const fallbackNotice = document.getElementById('fallbackNotice');

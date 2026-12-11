@@ -58,7 +58,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ g.csp_nonce }}">
 async function loadPrivacyProof() {
   try {
     const res = await fetch("/api/privacy/status");

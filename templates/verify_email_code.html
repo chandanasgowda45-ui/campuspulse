@@ -49,7 +49,7 @@
     </section>
   </main>
 
-  <script>
+  <script nonce="{{ g.csp_nonce }}">
     const digits = Array.from(document.querySelectorAll('.otp-digit'));
     const fullOtp = document.getElementById('fullOtpCode');
     const form = document.getElementById('emailCodeVerifyForm');

@@ -13,7 +13,7 @@
         </p>
       </div>
       {% if current_user.role == 'admin' %}
-      <button class="btn btn-primary" onclick="toggleAddModal()">+ Add Schedule Period</button>
+      <button class="btn btn-primary" data-csp-click="toggleAddModal">+ Add Schedule Period</button>
       {% endif %}
     </div>
   </div>
@@ -46,7 +46,7 @@
 <div id="addModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center;">
   <div class="panel" style="max-width:480px; width:90%; margin:auto; background:white;">
     <h3 style="margin-top:0;">Add Scheduled Class Period</h3>
-    <form id="addTimetableForm" onsubmit="submitTimetable(event)">
+    <form id="addTimetableForm" data-csp-submit="submitTimetable">
       <div style="margin-bottom:12px;">
         <label style="display:block; margin-bottom:4px; font-weight:600;">Room Code</label>
         <select id="ttRoom" required style="width:100%; padding:8px;">
@@ -87,7 +87,7 @@
         </div>
       </div>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-secondary" onclick="toggleAddModal()">Cancel</button>
+        <button type="button" class="btn btn-secondary" data-csp-click="toggleAddModal">Cancel</button>
         <button type="submit" class="btn btn-primary">Save Schedule</button>
       </div>
     </form>
@@ -95,7 +95,7 @@
 </div>
 {% endif %}
 
-<script>
+<script nonce="{{ g.csp_nonce }}">
 async function loadTimetable() {
   try {
     const res = await fetch("/api/timetable/entries");
@@ -114,7 +114,7 @@ async function loadTimetable() {
         <td style="padding:10px;"><span style="color:#10b981;">● Auto-Cutoff Protected</span></td>
         {% if current_user.role == 'admin' %}
         <td style="padding:10px;">
-          <button class="btn btn-secondary" style="padding:2px 8px; font-size:12px;" onclick="deleteTimetable(${r.id})">Delete</button>
+          <button class="btn btn-secondary" style="padding:2px 8px; font-size:12px;" data-csp-click="deleteTimetable" data-csp-args='${JSON.stringify([r.id])}'>Delete</button>
         </td>
         {% endif %}
       </tr>

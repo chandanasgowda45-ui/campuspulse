@@ -282,7 +282,7 @@
         <button id="pipCloseBtn" type="button" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;">✕</button>
       </div>
       <div class="pip-body">
-        <img id="pipStreamImg" src="/api/camera/stream" alt="Live CCTV Feed" onerror="this.onerror=null;this.src='/api/camera/snapshot.jpg';" />
+        <img id="pipStreamImg" src="/api/camera/stream" alt="Live CCTV Feed" data-csp-fallback="/api/camera/snapshot.jpg" />
       </div>
       <div class="pip-status">
         <span id="pipCameraState">● Connected</span>

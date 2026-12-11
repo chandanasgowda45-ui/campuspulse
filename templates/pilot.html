@@ -18,7 +18,7 @@
       </div>
       <div style="display:flex; gap:8px;">
         {% if current_user.role == 'admin' %}
-        <button class="btn btn-secondary" onclick="resetPilotData()" style="color:#ef4444; border-color:rgba(239,68,68,0.4); font-size:12px; padding:6px 14px;">
+        <button class="btn btn-secondary" data-csp-click="resetPilotData" style="color:#ef4444; border-color:rgba(239,68,68,0.4); font-size:12px; padding:6px 14px;">
           🗑 Reset Pilot Data
         </button>
         {% endif %}
@@ -78,7 +78,7 @@
       </div>
 
       <!-- Submit Spot Check Form -->
-      <form id="formSpotCheck" onsubmit="submitSpotCheck(event)" style="border-top:1px solid var(--border); padding-top:16px;">
+      <form id="formSpotCheck" data-csp-submit="submitSpotCheck" style="border-top:1px solid var(--border); padding-top:16px;">
         <h4 style="margin:0 0 10px; font-size:14px;">Log Physical Ground-Truth Spot Check</h4>
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
           <select id="spotRoom" required style="padding:6px; flex:1;">
@@ -112,7 +112,7 @@
       <h3>Record Measured Idle Observation</h3>
       <p style="color:var(--text-muted); font-size:12px;">Log physical stopwatch timing of devices left on after class exit.</p>
       
-      <form id="formObservation" onsubmit="submitObservation(event)" style="margin-top:16px;">
+      <form id="formObservation" data-csp-submit="submitObservation" style="margin-top:16px;">
         <div style="margin-bottom:12px;">
           <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Classroom</label>
           <select id="obsRoom" required style="width:100%; padding:8px;">
@@ -187,7 +187,7 @@
 <div id="modalEditProfile" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center;">
   <div class="panel" style="max-width:440px; width:90%; background:white; margin:auto;">
     <h3 style="margin-top:0;" id="editModalTitle">Edit Device Profile</h3>
-    <form id="formEditProfile" onsubmit="saveProfile(event)">
+    <form id="formEditProfile" data-csp-submit="saveProfile">
       <input type="hidden" id="editRoomCode">
       <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px;">
         <div>
@@ -220,14 +220,14 @@
         <input type="number" id="editStandbyWatts" step="1" min="0" max="300" required style="width:100%; padding:6px;">
       </div>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+        <button type="button" class="btn btn-secondary" data-csp-click="closeEditModal">Cancel</button>
         <button type="submit" class="btn btn-primary">Save Profile (Pilot)</button>
       </div>
     </form>
   </div>
 </div>
 
-<script>
+<script nonce="{{ g.csp_nonce }}">
 async function loadPilotData() {
   document.getElementById("obsDate").value = new Date().toISOString().split("T")[0];
   try {
@@ -273,7 +273,7 @@ async function loadPilotData() {
             </span>
           </td>
           <td style="padding:10px;">
-            <button class="btn btn-secondary" style="font-size:11px; padding:2px 8px;" onclick='openEditModal(${JSON.stringify(p)})'>Edit</button>
+            <button class="btn btn-secondary" style="font-size:11px; padding:2px 8px;" data-csp-click="openEditModal" data-csp-args='${JSON.stringify([p])}'>Edit</button>
           </td>
         </tr>
       `;

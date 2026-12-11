@@ -61,7 +61,7 @@
 
 <script src="{{ url_for('static', filename='vendor/three.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/liquid_gauge.js') }}"></script>
-<script>
+<script nonce="{{ g.csp_nonce }}">
 (() => {
   const wrap = document.getElementById('heroCanvasContainer');
   const lowBox = document.getElementById('heroLowEffects');

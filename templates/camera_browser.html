@@ -12,8 +12,8 @@
   </p>
 
   <div style="margin: 20px 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-    <button class="btn btn-primary" id="btnStartCam" onclick="startBrowserDetection()">▶ Start Browser Camera</button>
-    <button class="btn btn-secondary" id="btnStopCam" onclick="stopBrowserDetection()" style="display:none;">■ Stop Camera</button>
+    <button class="btn btn-primary" id="btnStartCam" data-csp-click="startBrowserDetection">▶ Start Browser Camera</button>
+    <button class="btn btn-secondary" id="btnStopCam" data-csp-click="stopBrowserDetection" style="display:none;">■ Stop Camera</button>
     <span id="camStatus" style="font-size: 13px; color: var(--text-muted);">Camera idle</span>
   </div>
 
@@ -38,7 +38,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
-<script>
+<script nonce="{{ g.csp_nonce }}">
 let stream = null;
 let model = null;
 let detecting = false;

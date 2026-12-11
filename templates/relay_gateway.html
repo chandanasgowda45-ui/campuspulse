@@ -14,12 +14,12 @@
         </p>
       </div>
       <div style="display:flex; gap:10px; align-items:center;">
-        <select id="selectDriver" onchange="switchDriver(this.value)" style="padding:6px 12px; font-weight:600; border-radius:6px;">
+        <select id="selectDriver" data-csp-change="switchDriver" style="padding:6px 12px; font-weight:600; border-radius:6px;">
           <option value="VirtualRelayDriver">VirtualRelayDriver (Default / Zero-Hardware)</option>
           <option value="MockHardwareDriver">MockHardwareDriver (Simulated RS485/Modbus)</option>
           <option value="HttpRelayDriver" disabled>HttpRelayDriver (Disabled / Production Stub)</option>
         </select>
-        <button class="btn btn-secondary" onclick="simulateFault()" style="color:#ef4444; border-color:rgba(239,68,68,0.4); font-size:12px;">
+        <button class="btn btn-secondary" data-csp-click="simulateFault" style="color:#ef4444; border-color:rgba(239,68,68,0.4); font-size:12px;">
           ⚡ Simulate Relay Fault (3x Retry & Fail-Safe)
         </button>
       </div>
@@ -54,7 +54,7 @@
   <div class="panel">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
       <h3 style="margin:0;">Recent Gateway Commands (Last 50)</h3>
-      <button class="btn btn-secondary" onclick="loadGatewayStatus()" style="font-size:11px; padding:4px 10px;">↻ Refresh</button>
+      <button class="btn btn-secondary" data-csp-click="loadGatewayStatus" style="font-size:11px; padding:4px 10px;">↻ Refresh</button>
     </div>
 
     <div class="table-responsive">
@@ -80,7 +80,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ g.csp_nonce }}">
 async function loadGatewayStatus() {
   try {
     const res = await fetch("/api/relay-gateway/status");

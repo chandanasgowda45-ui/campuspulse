@@ -102,7 +102,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/ai.js') }}"></script>
-<script>
+<script nonce="{{ g.csp_nonce }}">
 async function loadForecastInsights() {
   try {
     const res = await fetch("/api/insights/forecast");

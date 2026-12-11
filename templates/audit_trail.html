@@ -27,7 +27,7 @@
     </tbody>
   </table>
 </div>
-<script>
+<script nonce="{{ g.csp_nonce }}">
 fetch('/api/audit/public').then(r => r.json()).then(d => {
   const rows = d.entries || [];
   document.getElementById('auditTrailBody').innerHTML = rows.map(e => `

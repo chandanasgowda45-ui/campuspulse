@@ -1,8 +1,9 @@
 """Security headers and guest read-only session middleware."""
 import os
+import secrets
 import time
 from typing import Optional
-from flask import Flask, jsonify, redirect, request, session, url_for
+from flask import Flask, g, jsonify, redirect, request, session, url_for
 from flask_login import current_user, logout_user
 
 GUEST_ALLOWED_PAGES = frozenset({
@@ -24,11 +25,16 @@ GUEST_ALLOWED_APIS = frozenset({
 def register_security_middleware(app: Flask) -> None:
     """Attach security headers and guest session/read-only enforcement."""
 
+    @app.before_request
+    def set_csp_nonce():
+        g.csp_nonce = secrets.token_urlsafe(16)
+
     @app.after_request
     def add_security_headers(response):
+        nonce = getattr(g, "csp_nonce", "")
         response.headers.setdefault(
-            "Content-Security-Policy-Report-Only",
-            "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'nonce-" + nonce + "' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
             "connect-src 'self' ws: wss:; frame-ancestors 'none'; report-uri /csp-report;",
         )

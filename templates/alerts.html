@@ -35,4 +35,4 @@
   <div class="mobile-cards" id="alertsMobileCards"><div class="loading-skeleton">Loading alerts…</div></div>
 </section>
 {% endblock %}
-{% block scripts %}<script>window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/alerts.js') }}"></script>{% endblock %}
+{% block scripts %}<script nonce="{{ g.csp_nonce }}">window.CampusPulseRole={{ current_user.role|tojson }};</script><script src="{{ url_for('static', filename='js/alerts.js') }}"></script>{% endblock %}

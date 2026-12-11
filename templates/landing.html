@@ -7,7 +7,7 @@
   <meta property="og:title" content="{{ app_name }}">
   <meta property="og:description" content="Simulated Human + AI classroom energy management across {{ total_rooms_count }} rooms.">
   <title>{{ app_name }} — Smart Classroom Energy Monitor</title>
-  <script>
+  <script nonce="{{ g.csp_nonce }}">
     try {
       var t = localStorage.getItem('campuspulse-theme');
       if (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';

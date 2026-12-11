@@ -37,8 +37,8 @@
     <span>Power (kW) sums estimated room loads; idle kWh saved = (idle_min/60) * room_kw.</span>
   </details>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-    <input id="ctrlSearch" type="search" placeholder="Search rooms..." aria-label="Search rooms" oninput="renderRooms()" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
-    <select id="ctrlStatusFilter" aria-label="Filter by status" onchange="renderRooms()" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
+    <input id="ctrlSearch" type="search" placeholder="Search rooms..." aria-label="Search rooms" data-csp-input="renderRooms" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
+    <select id="ctrlStatusFilter" aria-label="Filter by status" data-csp-change="renderRooms" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
       <option value="all">All</option>
       <option value="auto">AI controlled</option>
       <option value="hold">Human hold</option>
@@ -47,21 +47,21 @@
     </select>
   </div>
   <div class="ctrl-actions">
-    <button class="btn-sm btn-off" onclick="bulkAction('empty_off')">Turn off all empty rooms</button>
-    <button class="btn-sm" onclick="bulkBlock()">Turn off block</button>
-    <button class="btn-sm btn-off" onclick="eodSweep()">End-of-day sweep</button>
+    <button class="btn-sm btn-off" data-csp-click="bulkAction" data-csp-args='["empty_off"]'>Turn off all empty rooms</button>
+    <button class="btn-sm" data-csp-click="bulkBlock">Turn off block</button>
+    <button class="btn-sm btn-off" data-csp-click="eodSweep">End-of-day sweep</button>
   </div>
 </div>
 
 <div id="ctrlErrorToast" role="alert" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:8px;background:rgba(220,38,38,0.12);border:1px solid var(--red);color:var(--red);justify-content:space-between;align-items:center;">
   <span>Could not load rooms. Please try again.</span>
-  <button class="btn-sm" type="button" onclick="loadRooms()">Retry</button>
+  <button class="btn-sm" type="button" data-csp-click="loadRooms">Retry</button>
 </div>
 <div class="ctrl-grid" id="ctrlGrid">
   <div class="rcard">Loading rooms&hellip;</div>
 </div>
 
-<script>
+<script nonce="{{ g.csp_nonce }}">
 const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
 let cachedRooms = [];
 
@@ -112,12 +112,12 @@ function renderRooms() {
         ${modeBadge(r)}
       </div>
       <div class="chips">
-        ${['lights','fans','projector','ac'].map(d => `<button class="chip ${r.devices[d]==='ON'?'on':''}" onclick="toggleDev('${r.room_code}','${d}','${r.devices[d]==='ON'?'OFF':'ON'}',${r.privacy_zone})">${d.toUpperCase()}: ${r.devices[d]}</button>`).join('')}
+        ${['lights','fans','projector','ac'].map(d => `<button class="chip ${r.devices[d]==='ON'?'on':''}" data-csp-click="toggleDev" data-csp-args='${JSON.stringify([r.room_code,d,r.devices[d]==='ON'?'OFF':'ON',r.privacy_zone])}'>${d.toUpperCase()}: ${r.devices[d]}</button>`).join('')}
       </div>
       <div class="rcard-btns">
-        <button class="btn-sm ${r.operating_status==='ON'?'btn-off':'btn-on'}" onclick="roomAction('${r.room_code}','${r.operating_status==='ON'?'off':'on'}',${r.privacy_zone})">${r.operating_status==='ON'?'Turn everything OFF':'Turn ON'}</button>
-        <button class="btn-sm" onclick="roomAction('${r.room_code}','hold_off',${r.privacy_zone})">Hold OFF 1h</button>
-        ${!r.privacy_zone ? `<button class="btn-sm" onclick="roomAction('${r.room_code}','release',false)">Release to AI</button>` : `<button class="btn-sm" onclick="roomAction('${r.room_code}','hold_off',true)">Extend +1h</button>`}
+        <button class="btn-sm ${r.operating_status==='ON'?'btn-off':'btn-on'}" data-csp-click="roomAction" data-csp-args='${JSON.stringify([r.room_code,r.operating_status==='ON'?'off':'on',r.privacy_zone])}'>${r.operating_status==='ON'?'Turn everything OFF':'Turn ON'}</button>
+        <button class="btn-sm" data-csp-click="roomAction" data-csp-args='${JSON.stringify([r.room_code,'hold_off',r.privacy_zone])}'>Hold OFF 1h</button>
+        ${!r.privacy_zone ? `<button class="btn-sm" data-csp-click="roomAction" data-csp-args='${JSON.stringify([r.room_code,'release',false])}'>Release to AI</button>` : `<button class="btn-sm" data-csp-click="roomAction" data-csp-args='${JSON.stringify([r.room_code,'hold_off',true])}'>Extend +1h</button>`}
       </div>
     </div>
   `).join('');

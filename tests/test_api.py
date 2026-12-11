@@ -1407,7 +1407,13 @@ def test_security_headers_and_guest_restrictions():
     c = app.test_client()
     r = c.get("/login")
     assert r.status_code == 200
-    assert "Content-Security-Policy-Report-Only" in r.headers
+    assert "Content-Security-Policy" in r.headers
+    csp = r.headers["Content-Security-Policy"]
+    script_src = next(
+        directive for directive in csp.split(";")
+        if directive.strip().startswith("script-src")
+    )
+    assert "unsafe-inline" not in script_src
     assert r.headers.get("X-Frame-Options") == "DENY"
     assert r.headers.get("X-Content-Type-Options") == "nosniff"
     assert r.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
