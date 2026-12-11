@@ -46,7 +46,7 @@
       const pill = `<span style="font-size:0.68rem;font-weight:700;padding:2px 6px;border-radius:999px;background:${isPowerOn?'#10b981':'#64748b'};color:#fff;">${isPowerOn?'ON':'OFF'}</span>`;
       const tip = isPowerOn ? 'Click to turn everything OFF' : 'Click to turn everything ON';
       return `
-      <div class="twin-tile ${glowClass(r)}" onclick="window.openTwinRoom(${idx})">
+      <div class="twin-tile ${glowClass(r)}" data-csp-click="openTwinRoom" data-csp-args='${JSON.stringify([idx])}'>
         <div class="twin-thumb" style="${isPowerOn?'':'filter:saturate(0.35) opacity(0.82);'}">${svgThumb(r)}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:0.9rem;">${r.room_code}</strong>
@@ -56,7 +56,7 @@
           <span style="font-size:0.74rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.status_label || r.name}</span>
           <span style="display:flex;gap:4px;align-items:center;">
             ${pill}
-            <button class="btn-sm" title="${tip}" style="padding:2px 6px;font-size:0.7rem;" onclick="event.stopPropagation();window.quickTileToggle('${r.room_code}','${isPowerOn?'off':'on'}',${r.privacy_zone})">&#x23FB;</button>
+            <button class="btn-sm" title="${tip}" style="padding:2px 6px;font-size:0.7rem;" data-csp-click="quickTileToggle" data-csp-args='${JSON.stringify([r.room_code,isPowerOn?'off':'on',r.privacy_zone])}'>&#x23FB;</button>
           </span>
         </div>
       </div>`;
@@ -260,7 +260,7 @@
     if (devWrap) {
       devWrap.innerHTML = ['fans','lights','projector','ac'].map(d => {
         const on = devs[d] === 'ON';
-        return `<button class="btn-sm" onclick="window.dtDevToggle('${d}','${on?'OFF':'ON'}')">
+        return `<button class="btn-sm" data-csp-click="dtDevToggle" data-csp-args='${JSON.stringify([d,on?'OFF':'ON'])}'>
           <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${on?'#10b981':'#94a3b8'};margin-right:4px;"></span>${d.toUpperCase()}: ${on?'ON':'OFF'}
         </button>`;
       }).join('');
