@@ -6,6 +6,20 @@
   const lowToggle = document.getElementById('lowEffectsToggle');
   if (window.innerWidth < 768) lowToggle.checked = true;
 
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[char]);
+  }
+
+  function jsonAttribute(value) {
+    return escapeHtml(JSON.stringify(value));
+  }
+
   let rooms = [];
   let activeIdx = -1;
   let renderer = null, scene = null, camera = null, controls = null, animId = null;
@@ -24,7 +38,7 @@
   function svgThumb(r) {
     const wall = r.privacy_zone ? '#7c3aed' : (r.operating_status === 'ON' ? '#0284c7' : '#94a3b8');
     const floor = r.operating_status === 'ON' ? '#d97706' : '#cbd5e1';
-    const people = r.privacy_zone ? '&#x1F6AB;&#x1F4F7;' : `&#x1F465; ${r.occupant_count}`;
+    const people = r.privacy_zone ? '&#x1F6AB;&#x1F4F7;' : `&#x1F465; ${escapeHtml(r.occupant_count)}`;
     return `<svg viewBox="0 0 200 100" width="100%" height="100%">
       <rect width="200" height="100" fill="#e0f2fe"/>
       <polygon points="20,75 100,95 180,75 100,55" fill="${floor}"/>
@@ -46,17 +60,17 @@
       const pill = `<span style="font-size:0.68rem;font-weight:700;padding:2px 6px;border-radius:999px;background:${isPowerOn?'#10b981':'#64748b'};color:#fff;">${isPowerOn?'ON':'OFF'}</span>`;
       const tip = isPowerOn ? 'Click to turn everything OFF' : 'Click to turn everything ON';
       return `
-      <div class="twin-tile ${glowClass(r)}" data-csp-click="openTwinRoom" data-csp-args='${JSON.stringify([idx])}'>
+      <div class="twin-tile ${glowClass(r)}" data-csp-click="openTwinRoom" data-csp-args='${jsonAttribute([idx])}'>
         <div class="twin-thumb" style="${isPowerOn?'':'filter:saturate(0.35) opacity(0.82);'}">${svgThumb(r)}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:0.9rem;">${r.room_code}</strong>
+          <strong style="font-size:0.9rem;">${escapeHtml(r.room_code)}</strong>
           <span style="display:flex;gap:4px;align-items:center;">${dots}</span>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-          <span style="font-size:0.74rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.status_label || r.name}</span>
+          <span style="font-size:0.74rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(r.status_label || r.name)}</span>
           <span style="display:flex;gap:4px;align-items:center;">
             ${pill}
-            <button class="btn-sm" title="${tip}" style="padding:2px 6px;font-size:0.7rem;" data-csp-click="quickTileToggle" data-csp-args='${JSON.stringify([r.room_code,isPowerOn?'off':'on',r.privacy_zone])}'>&#x23FB;</button>
+            <button class="btn-sm" title="${tip}" style="padding:2px 6px;font-size:0.7rem;" data-csp-click="quickTileToggle" data-csp-args='${jsonAttribute([r.room_code,isPowerOn?'off':'on',r.privacy_zone])}'>&#x23FB;</button>
           </span>
         </div>
       </div>`;
@@ -260,7 +274,7 @@
     if (devWrap) {
       devWrap.innerHTML = ['fans','lights','projector','ac'].map(d => {
         const on = devs[d] === 'ON';
-        return `<button class="btn-sm" data-csp-click="dtDevToggle" data-csp-args='${JSON.stringify([d,on?'OFF':'ON'])}'>
+        return `<button class="btn-sm" data-csp-click="dtDevToggle" data-csp-args='${jsonAttribute([d,on?'OFF':'ON'])}'>
           <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${on?'#10b981':'#94a3b8'};margin-right:4px;"></span>${d.toUpperCase()}: ${on?'ON':'OFF'}
         </button>`;
       }).join('');
@@ -270,7 +284,7 @@
 
   window.quickTileToggle = async (code, action, isPriv) => {
     if (isPriv && !confirm(`Confirm ${action} on Privacy Zone ${code}?`)) return;
-    await fetch(`/api/control/room/${code}`, {
+    await fetch(`/api/control/room/${encodeURIComponent(code)}`, {
       method: 'POST', headers: {'Content-Type':'application/json','X-CSRF-Token':csrf},
       body: JSON.stringify({action, confirm_privacy: !!isPriv})
     });
@@ -287,7 +301,7 @@
     }
     r.devices[device] = state;
     openTwinRoom(activeIdx);
-    const res = await fetch(`/api/control/room/${r.room_code}`, {
+    const res = await fetch(`/api/control/room/${encodeURIComponent(r.room_code)}`, {
       method: 'POST', headers: {'Content-Type':'application/json','X-CSRF-Token':csrf},
       body: JSON.stringify({action:'device_toggle', device, state, confirm_privacy})
     });
@@ -314,7 +328,7 @@
       if (!confirm(`Confirm ${action} on Privacy Zone ${r.room_code}?`)) return;
       confirm_privacy = true;
     }
-    const res = await fetch(`/api/control/room/${r.room_code}`, {
+    const res = await fetch(`/api/control/room/${encodeURIComponent(r.room_code)}`, {
       method: 'POST', headers: {'Content-Type':'application/json','X-CSRF-Token':csrf},
       body: JSON.stringify({action, confirm_privacy})
     });

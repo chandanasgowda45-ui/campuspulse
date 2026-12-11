@@ -32,9 +32,13 @@ def register_security_middleware(app: Flask) -> None:
     @app.after_request
     def add_security_headers(response):
         nonce = getattr(g, "csp_nonce", "")
+        script_sources = "'self' 'nonce-" + nonce + "' https://cdn.jsdelivr.net"
+        if request.path == "/camera-browser" and os.getenv("APP_ENV", "").lower() != "production":
+            # TensorFlow.js uses eval for kernel dispatch; keep this exception page-scoped.
+            script_sources += " 'unsafe-eval'"
         response.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'nonce-" + nonce + "' https://cdn.jsdelivr.net; "
+            "default-src 'self'; script-src " + script_sources + "; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
             "connect-src 'self' ws: wss:; frame-ancestors 'none'; report-uri /csp-report;",
         )
