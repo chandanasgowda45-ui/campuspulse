@@ -29,6 +29,7 @@ from database.db import get_db, write_audit_log
 from services.email_service import is_smtp_configured, render_otp_email, send_email
 from services.otp_service import create_otp, verify_otp
 from services.token_service import generate_password_reset_token, verify_password_reset_token
+from security.rate_limiting import limiter
 
 auth_bp = Blueprint("auth", __name__)
 login_manager = LoginManager()
@@ -119,22 +120,6 @@ def inject_auth():
     }
 
 
-def is_rate_limited(key: str, limit: int = 15, window_seconds: int = 60) -> bool:
-    """In-memory sliding window rate limiter by IP or action key."""
-    if current_app.config.get("TESTING"):
-        return False
-    if not hasattr(current_app, "_auth_rate_limits"):
-        current_app._auth_rate_limits = {}
-    now = datetime.now(timezone.utc).timestamp()
-    records = current_app._auth_rate_limits.setdefault(key, [])
-    # Filter out entries older than window
-    records[:] = [t for t in records if t > now - window_seconds]
-    if len(records) >= limit:
-        return True
-    records.append(now)
-    return False
-
-
 @auth_bp.route("/guest-login", methods=["POST", "GET"])
 def guest_login():
     """Sign in an anonymous visitor with read-only guest demo privileges."""
@@ -160,7 +145,7 @@ def guest_login():
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
-
+@limiter.limit("20 per minute")
 def login():
     if request.method == "GET":
         csrf_token()
@@ -168,10 +153,6 @@ def login():
             return redirect("/")
         tab = request.args.get("tab", "signin")
         return render_template("login.html", active_tab=tab)
-
-    ip = request.remote_addr or "127.0.0.1"
-    if is_rate_limited(f"login_ip_{ip}", limit=20, window_seconds=60):
-        return render_template("login.html", error="Too many login attempts. Please wait a minute."), 429
 
     payload = request.form
     token = payload.get("csrf_token")
@@ -345,6 +326,7 @@ def verify_email_page():
 
 
 @auth_bp.route("/resend-otp", methods=["POST"])
+@limiter.limit("3 per minute")
 def resend_otp():
     email = session.get("pending_verification_email") or request.form.get("email")
     if not email:
@@ -353,9 +335,6 @@ def resend_otp():
     token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
     if token != session.get("_csrf_token"):
         return jsonify({"error": "Invalid CSRF token"}), 403
-
-    if is_rate_limited(f"resend_otp_{email}", limit=3, window_seconds=60):
-        return jsonify({"error": "Please wait a minute before requesting another code."}), 429
 
     db = get_db()
     row = db.execute("SELECT id FROM users WHERE email=?", (email.lower().strip(),)).fetchone()
@@ -367,6 +346,7 @@ def resend_otp():
 
 
 @auth_bp.route("/forgot-password", methods=["GET", "POST"])
+@limiter.limit("5 per minute")
 def forgot_password():
     if request.method == "GET":
         csrf_token()
@@ -409,6 +389,7 @@ def forgot_password():
 
 
 @auth_bp.route("/reset-password", methods=["GET", "POST"])
+@limiter.limit("5 per minute")
 def reset_password_page():
     reset_token = request.args.get("token") or request.form.get("token")
     if not reset_token:
@@ -691,6 +672,7 @@ def delete_user(user_id):
 # ---------------------------------------------------------------------------
 
 @auth_bp.route("/auth/email-code/request", methods=["POST"])
+@limiter.limit("10 per minute")
 def email_code_request():
     expected_csrf = session.get("_csrf_token")
     token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
@@ -705,14 +687,6 @@ def email_code_request():
         ), 503
 
     email = request.form.get("email", "").strip().lower()
-    ip = request.remote_addr or "unknown_ip"
-    
-    # Rate limit by IP and by email
-    if is_rate_limited(f"email_code_ip_{ip}", limit=10, window_seconds=60):
-        return render_template("login.html", error="Too many requests from your IP. Please wait a minute.", active_tab="email_code"), 429
-    if email and is_rate_limited(f"email_code_email_{email}", limit=5, window_seconds=60):
-        return render_template("login.html", error="Too many requests for this email. Please wait a minute.", active_tab="email_code"), 429
-
     if not email or not re.match(r"[^@]+@[^@]+\.[^@]+", email):
         return render_template("login.html", error="Please enter a valid email address.", active_tab="email_code"), 400
 
@@ -773,6 +747,7 @@ def email_code_request():
 
 
 @auth_bp.route("/auth/email-code/verify", methods=["GET", "POST"])
+@limiter.limit("10 per minute")
 def email_code_verify_page():
     email = session.get("pending_email_code")
     if not email:
@@ -940,6 +915,7 @@ def onboarding_name_page():
 
 
 @auth_bp.route("/auth/email-code/resend", methods=["POST"])
+@limiter.limit("1 per minute")
 def email_code_resend():
     email = session.get("pending_email_code")
     if not email:
@@ -948,9 +924,6 @@ def email_code_resend():
     token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
     if token != session.get("_csrf_token"):
         return jsonify({"error": "Invalid CSRF token"}), 403
-
-    if is_rate_limited(f"email_code_resend_{email}", limit=1, window_seconds=60):
-        return jsonify({"error": "Please wait 60 seconds before requesting another code."}), 429
 
     db = get_db()
     user_row = db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()

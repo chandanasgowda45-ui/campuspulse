@@ -23,6 +23,7 @@ from flask_login import login_required, current_user
 from auth import require_role, audit_username
 from realtime import emit_update
 from sqlalchemy.exc import SQLAlchemyError
+from security.rate_limiting import limiter
 from ai import assistant as assistant_module
 from services.relay_gateway import gateway
 # Device wattage constants for software virtual relay
@@ -894,12 +895,14 @@ def ai():
 
 @api_bp.get("/assistant/diagnose")
 @require_role("admin")
+@limiter.limit("10 per minute")
 def assistant_diagnose():
     from ai_client import diagnose_providers
     return jsonify({"providers": diagnose_providers()}), 200
 
 
 @api_bp.post("/assistant/chat")
+@limiter.limit("20 per minute")
 def assistant_chat():
     payload = request.get_json(silent=True) or {}
     question = str(payload.get("question", "")).strip()
@@ -909,14 +912,6 @@ def assistant_chat():
         return jsonify({"error": "question must be 2000 characters or fewer"}), 400
     username = current_user.username
     user_id = getattr(current_user, "id", username)
-    if not assistant_module.rate_limiter.allow(username):
-        return jsonify({
-            "status": "rate_limited",
-            "message": "Rate limit exceeded: 20 requests per minute",
-            "fallback": True,
-            "answer": "Please wait a moment before asking another question (rate limit exceeded).",
-        }), 429
-
     db = get_db()
     write_audit_log(
         db,
@@ -969,6 +964,7 @@ def assistant_chat():
 
 
 @api_bp.post("/assistant/clear")
+@limiter.limit("20 per minute")
 def assistant_clear():
     user_id = getattr(current_user, "id", current_user.username)
     assistant_module.clear_conversation(user_id)
@@ -976,6 +972,7 @@ def assistant_clear():
 
 
 @api_bp.get("/assistant/insights")
+@limiter.limit("20 per minute")
 def assistant_insights():
     def build():
         db = get_db()

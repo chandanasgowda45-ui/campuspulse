@@ -401,10 +401,50 @@ def test_email_code_locked_account_blocked(monkeypatch):
     assert b"locked" in v_resp.data.lower()
 
 
+def test_login_and_password_reset_are_rate_limited(monkeypatch):
+    from security.rate_limiting import limiter
+    limiter.enabled = True
+    limiter.reset()
+
+    client = app.test_client()
+    client.get("/login")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+
+    for _ in range(20):
+        response = client.post("/login", data={
+            "username": "invalid",
+            "password": "invalid",
+            "csrf_token": csrf,
+        })
+    assert response.status_code in {401, 429}
+    blocked_login = client.post("/login", data={
+        "username": "invalid",
+        "password": "invalid",
+        "csrf_token": csrf,
+    })
+    assert blocked_login.status_code == 429
+
+    limiter.reset()
+    for _ in range(5):
+        client.post("/forgot-password", data={
+            "email": "unknown@campus.edu",
+            "csrf_token": csrf,
+        })
+    blocked_reset = client.post("/forgot-password", data={
+        "email": "unknown@campus.edu",
+        "csrf_token": csrf,
+    })
+    assert blocked_reset.status_code == 429
+    limiter.reset()
+
+
 def test_email_code_resend_cooldown(monkeypatch):
     import auth
+    from security.rate_limiting import limiter
     monkeypatch.setattr(auth, "send_email", lambda *a, **k: (True, "ok"))
-    monkeypatch.setattr(auth, "is_rate_limited", lambda key, limit=1, window_seconds=60: True)
+    limiter.enabled = True
+    limiter.reset()
 
     client = app.test_client()
     client.get("/login")
@@ -412,9 +452,11 @@ def test_email_code_resend_cooldown(monkeypatch):
         sess["pending_email_code"] = "resend_test@campus.edu"
         csrf = sess["_csrf_token"]
 
-    resp = client.post("/auth/email-code/resend", data={"csrf_token": csrf})
-    assert resp.status_code == 429
-    assert b"wait" in resp.data.lower()
+    first = client.post("/auth/email-code/resend", data={"csrf_token": csrf})
+    assert first.status_code == 200
+    second = client.post("/auth/email-code/resend", data={"csrf_token": csrf})
+    assert second.status_code == 429
+    assert b"1 per 1 minute" in second.data.lower()
 
 
 # ---------------------------------------------------------------------------

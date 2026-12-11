@@ -21,6 +21,7 @@ from routes.oauth import oauth_bp
 from services.oauth_service import init_oauth
 from realtime import init_realtime, socketio
 from ai.assistant import set_assistant_config
+from security.rate_limiting import init_limiter
 
 
 def create_app(config_class=Config):
@@ -39,6 +40,10 @@ def create_app(config_class=Config):
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_SECURE"] = production
+    app.config["REDIS_URL"] = os.getenv("REDIS_URL", "").strip()
+    init_limiter(app)
+    from security.rate_limiting import limiter
+    limiter.enabled = not app.config.get("TESTING")
 
     CORS(app, resources={
         r"/api/*": {
