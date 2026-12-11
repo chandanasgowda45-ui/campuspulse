@@ -51,6 +51,10 @@ def create_app(config_class=Config):
     @app.before_request
     def csrf_protect():
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            # CSP violation reports are sent by browsers without an application session.
+            # They are reporting-only and exempt from CSRF validation.
+            if request.path == "/csp-report":
+                return None
             if request.path.startswith("/api/") and not current_user.is_authenticated:
                 return jsonify({"error": "Authentication required"}), 401
             if request.path in {"/login", "/register", "/verify-email", "/forgot-password", "/reset-password", "/auth/apple/callback"}:

@@ -81,7 +81,7 @@ async function uploadCSV(formId, fileId, endpoint, resultId) {
     const box = document.getElementById(resultId);
     box.style.display = 'none';
     try {
-      const r = await fetch(endpoint, { method: 'POST', headers: {'X-CSRFToken': csrf}, body: fd });
+      const r = await fetch(endpoint, { method: 'POST', headers: {'X-CSRF-Token': csrf}, body: fd });
       const j = await r.json();
       box.style.display = 'block';
       if (j.inserted !== undefined) {

@@ -271,7 +271,7 @@
   window.quickTileToggle = async (code, action, isPriv) => {
     if (isPriv && !confirm(`Confirm ${action} on Privacy Zone ${code}?`)) return;
     await fetch(`/api/control/room/${code}`, {
-      method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
+      method: 'POST', headers: {'Content-Type':'application/json','X-CSRF-Token':csrf},
       body: JSON.stringify({action, confirm_privacy: !!isPriv})
     });
     await load();
@@ -288,7 +288,7 @@
     r.devices[device] = state;
     openTwinRoom(activeIdx);
     const res = await fetch(`/api/control/room/${r.room_code}`, {
-      method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
+      method: 'POST', headers: {'Content-Type':'application/json','X-CSRF-Token':csrf},
       body: JSON.stringify({action:'device_toggle', device, state, confirm_privacy})
     });
     const j = await res.json().catch(() => ({}));
@@ -315,7 +315,7 @@
       confirm_privacy = true;
     }
     const res = await fetch(`/api/control/room/${r.room_code}`, {
-      method: 'POST', headers: {'Content-Type':'application/json','X-CSRFToken':csrf},
+      method: 'POST', headers: {'Content-Type':'application/json','X-CSRF-Token':csrf},
       body: JSON.stringify({action, confirm_privacy})
     });
     const j = await res.json().catch(() => ({}));

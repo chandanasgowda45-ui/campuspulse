@@ -1430,6 +1430,31 @@ def test_csp_report_and_simulator_low_capacity():
     assert snap["occupant_count"] <= 6
 
 
+def test_csrf_rejects_without_token_and_accepts_valid_token():
+    from flask.testing import FlaskClient
+    app.test_client_class = FlaskClient
+    c = app.test_client()
+    c.get("/login")
+    with c.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    login = c.post("/login", data={
+        "username": "test-admin",
+        "password": "test-admin-password",
+        "csrf_token": csrf,
+    })
+    assert login.status_code in {200, 302}
+
+    rejected = c.post("/api/settings", json={"tariff_per_kwh": 9})
+    assert rejected.status_code == 403
+
+    accepted = c.post(
+        "/api/settings",
+        json={"tariff_per_kwh": 9},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert accepted.status_code == 200
+
+
 def test_socketio_connect():
     sc = socketio.test_client(app, flask_test_client=authenticated_client())
     assert sc.is_connected()
