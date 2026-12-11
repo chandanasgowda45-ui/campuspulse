@@ -27,7 +27,9 @@ from security.rate_limiting import init_limiter
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    # Render terminates TLS at one trusted reverse proxy. Trust one forwarded
+    # address/scheme hop; do not trust forwarded host or prefix headers.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=0, x_prefix=0)
     production = (app.config.get("APP_ENV") == "production" or app.config.get("FLASK_ENV") == "production")
     app.secret_key = app.config.get("SESSION_SECRET") or app.config.get("SECRET_KEY")
     if production:

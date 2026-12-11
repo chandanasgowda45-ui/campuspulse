@@ -96,4 +96,7 @@ def apple_login():
 
 @oauth_bp.route("/apple/callback", methods=["POST", "GET"])
 def apple_callback():
-    return render_template("login.html", error="Apple sign-in is not active in this environment."), 501
+    # Apple OAuth callback is disabled unless explicitly configured.
+    if not current_app.config.get("ENABLE_APPLE_AUTH"):
+        return "", 404
+    return render_template("login.html", error="Apple sign-in is not configured."), 501

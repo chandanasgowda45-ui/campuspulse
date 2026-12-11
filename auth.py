@@ -120,9 +120,13 @@ def inject_auth():
     }
 
 
-@auth_bp.route("/guest-login", methods=["POST", "GET"])
+@auth_bp.route("/guest-login", methods=["POST"])
+@limiter.limit("10 per minute", methods=["POST"])
 def guest_login():
     """Sign in an anonymous visitor with read-only guest demo privileges."""
+    supplied = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
+    if not supplied or supplied != session.get("_csrf_token"):
+        return jsonify({"error": "Invalid CSRF token"}), 403
     db = get_db()
     row = db.execute("SELECT * FROM users WHERE username='guest' AND active=true").fetchone()
     if not row:
@@ -145,7 +149,7 @@ def guest_login():
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
-@limiter.limit("20 per minute")
+@limiter.limit("20 per minute", methods=["POST"])
 def login():
     if request.method == "GET":
         csrf_token()
@@ -326,7 +330,7 @@ def verify_email_page():
 
 
 @auth_bp.route("/resend-otp", methods=["POST"])
-@limiter.limit("3 per minute")
+@limiter.limit("3 per minute", methods=["POST"])
 def resend_otp():
     email = session.get("pending_verification_email") or request.form.get("email")
     if not email:
@@ -346,7 +350,7 @@ def resend_otp():
 
 
 @auth_bp.route("/forgot-password", methods=["GET", "POST"])
-@limiter.limit("5 per minute")
+@limiter.limit("5 per minute", methods=["POST"])
 def forgot_password():
     if request.method == "GET":
         csrf_token()
@@ -389,7 +393,7 @@ def forgot_password():
 
 
 @auth_bp.route("/reset-password", methods=["GET", "POST"])
-@limiter.limit("5 per minute")
+@limiter.limit("5 per minute", methods=["POST"])
 def reset_password_page():
     reset_token = request.args.get("token") or request.form.get("token")
     if not reset_token:
@@ -672,7 +676,7 @@ def delete_user(user_id):
 # ---------------------------------------------------------------------------
 
 @auth_bp.route("/auth/email-code/request", methods=["POST"])
-@limiter.limit("10 per minute")
+@limiter.limit("10 per minute", methods=["POST"])
 def email_code_request():
     expected_csrf = session.get("_csrf_token")
     token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
@@ -747,7 +751,7 @@ def email_code_request():
 
 
 @auth_bp.route("/auth/email-code/verify", methods=["GET", "POST"])
-@limiter.limit("10 per minute")
+@limiter.limit("10 per minute", methods=["POST"])
 def email_code_verify_page():
     email = session.get("pending_email_code")
     if not email:
@@ -915,7 +919,7 @@ def onboarding_name_page():
 
 
 @auth_bp.route("/auth/email-code/resend", methods=["POST"])
-@limiter.limit("1 per minute")
+@limiter.limit("1 per minute", methods=["POST"])
 def email_code_resend():
     email = session.get("pending_email_code")
     if not email:
