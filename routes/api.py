@@ -895,14 +895,14 @@ def ai():
 
 @api_bp.get("/assistant/diagnose")
 @require_role("admin")
-@limiter.limit("10 per minute")
+@limiter.limit("10 per minute", methods=["POST"])
 def assistant_diagnose():
     from ai_client import diagnose_providers
     return jsonify({"providers": diagnose_providers()}), 200
 
 
 @api_bp.post("/assistant/chat")
-@limiter.limit("20 per minute")
+@limiter.limit("20 per minute", methods=["POST"])
 def assistant_chat():
     payload = request.get_json(silent=True) or {}
     question = str(payload.get("question", "")).strip()
@@ -964,7 +964,7 @@ def assistant_chat():
 
 
 @api_bp.post("/assistant/clear")
-@limiter.limit("20 per minute")
+@limiter.limit("20 per minute", methods=["POST"])
 def assistant_clear():
     user_id = getattr(current_user, "id", current_user.username)
     assistant_module.clear_conversation(user_id)
@@ -972,7 +972,7 @@ def assistant_clear():
 
 
 @api_bp.get("/assistant/insights")
-@limiter.limit("20 per minute")
+@limiter.limit("20 per minute", methods=["POST"])
 def assistant_insights():
     def build():
         db = get_db()
