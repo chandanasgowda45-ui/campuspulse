@@ -11,7 +11,7 @@ def init_realtime(app):
     if os.getenv("APP_ENV", "").lower() == "production" and not base_url:
         raise RuntimeError("BASE_URL must be set in production for Socket.IO CORS")
     origins = [base_url] if base_url else ["http://127.0.0.1:5000", "http://localhost:5000"]
-    socketio.init_app(app, cors_allowed_origins=origins, async_mode="threading")
+    socketio.init_app(app, cors_allowed_origins=origins, async_mode="gevent")
 
 
 def emit_update(event, payload):

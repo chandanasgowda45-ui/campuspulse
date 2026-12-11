@@ -347,6 +347,11 @@ def ensure_background_workers_started(flask_app):
             return
         _workers_started = True
 
+    camera_enabled = (
+        os.getenv("CAMERA_MODE", "").lower() != "simulated"
+        and os.getenv("ENABLE_WEBCAM", "true").lower() not in {"false", "0", "no", "off"}
+    )
+
     def _boot():
         try:
             if os.getenv("APP_ENV", "").lower() == "production":
@@ -354,14 +359,15 @@ def ensure_background_workers_started(flask_app):
                     seed_database(get_db())
         except Exception as exc:
             logging.getLogger(__name__).warning("Background seed warning: %s", exc)
+        if not camera_enabled:
+            return
         try:
             from detection.camera_worker import start_camera_worker
             start_camera_worker(flask_app, interval=2.0)
         except Exception as exc:
             logging.getLogger(__name__).warning("Camera worker could not start: %s", exc)
 
-    if os.getenv("CAMERA_MODE", "").lower() == "simulated" or os.getenv("ENABLE_WEBCAM", "true").lower() in {"false", "0", "no", "off"}:
-        # In simulated/hosted mode, run seed in background if production, no camera thread needed
+    if not camera_enabled:
         if os.getenv("APP_ENV", "").lower() == "production":
             __import__("threading").Thread(target=_boot, daemon=True, name="bg-boot").start()
         return

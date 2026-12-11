@@ -1,5 +1,12 @@
 # Changelog
 
+## [Phase 2 follow-up] - 2026-12-11
+### Security & Compatibility
+- Restored Flask 3.1.3 across runtime requirement files, upgraded Flask-SocketIO to 5.6.1 for its Flask 3.1.3 session fixes, and selected the configured gevent runtime.
+- Initialize gevent before importing the app and skip camera-worker startup when camera use is disabled or simulated.
+- Scoped TensorFlow.js `unsafe-eval` permission to the non-production browser-camera page.
+- Escaped room data before inserting it into Twin HTML and `data-csp-args` attributes.
+
 ## [Phase 1] - 2026-12-11
 ### Stability
 - Fixed ESG PDF generation to create its output directory automatically.
