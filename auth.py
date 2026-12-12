@@ -1,7 +1,9 @@
 import hashlib
+import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from flask import (
     Blueprint,
@@ -109,6 +111,26 @@ def audit_username():
     return current_user.username if current_user.is_authenticated else None
 
 
+def start_user_session(user_row, remember=False):
+    csrf = session.get("_csrf_token")
+    session.clear()
+    if csrf:
+        session["_csrf_token"] = csrf
+    if not login_user(User(user_row), remember=remember):
+        return False
+    session["session_version"] = user_row["session_version"] if "session_version" in user_row.keys() else 1
+    return True
+
+
+def safe_next_url(target):
+    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return "/"
+    parsed = urlsplit(target)
+    if parsed.scheme or parsed.netloc:
+        return "/"
+    return target
+
+
 @auth_bp.app_context_processor
 def inject_auth():
     return {
@@ -118,6 +140,29 @@ def inject_auth():
         "apple_enabled": bool(current_app.config.get("ENABLE_APPLE_AUTH")),
         "smtp_enabled": is_smtp_configured(),
     }
+
+
+@auth_bp.before_app_request
+def configure_auth_runtime():
+    is_production = os.getenv("APP_ENV", "").strip().lower() == "production"
+    current_app.config["SESSION_COOKIE_SECURE"] = is_production
+    current_app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    current_app.config["SESSION_COOKIE_HTTPONLY"] = True
+    if not is_production:
+        current_app.config.pop("SESSION_COOKIE_DOMAIN", None)
+
+    password = os.getenv("ADMIN_PASSWORD")
+    if not password or current_app.extensions.get("campuspulse_admin_password_synced"):
+        return
+    username = os.getenv("ADMIN_USERNAME", "admin").strip()
+    db = get_db()
+    admin = db.execute("SELECT id, password_hash FROM users WHERE username=? AND role='admin'", (username,)).fetchone()
+    if admin is None:
+        return
+    if not check_password_hash(admin["password_hash"], password):
+        db.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(password), admin["id"]))
+        db.commit()
+    current_app.extensions["campuspulse_admin_password_synced"] = True
 
 
 @auth_bp.route("/guest-login", methods=["POST"])
@@ -136,12 +181,11 @@ def guest_login():
         db.commit()
         row = db.execute("SELECT * FROM users WHERE username='guest' AND active=true").fetchone()
 
-    user_obj = User(row)
-    login_user(user_obj, remember=False)
+    if not start_user_session(row, remember=False):
+        return render_template("login.html", error="Unable to start a guest session."), 403
     import time as _t
     session["guest_expires_at"] = _t.time() + 1800
     session.permanent = True
-    session["session_version"] = row["session_version"]
     write_audit_log(db, "guest_login", old_value=None, new_value="guest",
                     source="web", details="visitor continue-as-guest", username="guest")
     db.commit()
@@ -170,8 +214,9 @@ def login():
     db = get_db()
     # Find user by username or email
     row = db.execute(
-        "SELECT * FROM users WHERE (username=:ident OR email=:ident) AND active=true",
-        {"ident": identifier.lower() if "@" in identifier else identifier},
+        """SELECT * FROM users
+           WHERE (username=:ident OR lower(trim(email))=:email_ident) AND active=true""",
+        {"ident": identifier, "email_ident": identifier.lower()},
     ).fetchone()
 
     now = datetime.now(timezone.utc)
@@ -193,11 +238,6 @@ def login():
 
         # Check password
         if check_password_hash(row["password_hash"], password):
-            # If account has an unverified email (except legacy admin with no email or verified), check email_verified
-            if row["email"] and not row["email_verified"] and row["role"] != "admin":
-                session["pending_verification_email"] = row["email"]
-                return redirect(url_for("auth.verify_email_page"))
-
             # Reset failed attempts, update last login
             db.execute(
                 "UPDATE users SET failed_login_count=0, locked_until=NULL, last_login=? WHERE id=?",
@@ -207,10 +247,9 @@ def login():
                             source="web", details="successful password login", username=row["username"])
             db.commit()
 
-            user_obj = User(row)
-            login_user(user_obj, remember=remember)
-            session["session_version"] = row["session_version"]
-            next_url = request.args.get("next") or "/"
+            if not start_user_session(row, remember=remember):
+                return render_template("login.html", error="Invalid username/email or password"), 401
+            next_url = safe_next_url(request.args.get("next"))
             return redirect(next_url)
         else:
             # Increment failed attempts
@@ -233,9 +272,9 @@ def login():
                     "login.html",
                     error="Account locked due to 5 failed attempts. Please try again in 15 minutes."
                 ), 403
-            return render_template("login.html", error="Invalid username or password"), 401
+            return render_template("login.html", error="Invalid username/email or password"), 401
 
-    return render_template("login.html", error="Invalid username or password"), 401
+    return render_template("login.html", error="Invalid username/email or password"), 401
 
 
 @auth_bp.route("/register", methods=["POST"])
@@ -260,9 +299,16 @@ def register():
         return render_template("login.html", active_tab="signup", error="Passwords do not match."), 400
 
     db = get_db()
-    existing = db.execute("SELECT id FROM users WHERE email=? OR username=?", (email, email)).fetchone()
+    existing = db.execute(
+        "SELECT id FROM users WHERE lower(trim(email))=? OR lower(trim(username))=?",
+        (email, email),
+    ).fetchone()
     if existing:
-        return render_template("login.html", active_tab="signup", error="An account with this email already exists."), 409
+        return render_template(
+            "login.html",
+            active_tab="signup",
+            error="An account with this email already exists. Sign in or reset your password.",
+        ), 409
 
     now = datetime.now(timezone.utc)
     # Generate unique username from email
@@ -284,13 +330,10 @@ def register():
                     source="web", details=f"registered {email}", username=username)
     db.commit()
 
-    # Send verification OTP
-    code = create_otp(email, purpose="verification", user_id=user_id)
-    text_c, html_c = render_otp_email(code, purpose_label="email verification")
-    send_email(email, "Verify your CampusPulse account", text_c, html_c)
-
-    session["pending_verification_email"] = email
-    return redirect(url_for("auth.verify_email_page"))
+    row = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+    if not start_user_session(row):
+        return render_template("login.html", active_tab="signup", error="Unable to start your account session."), 403
+    return redirect("/")
 
 
 @auth_bp.route("/verify-email", methods=["GET", "POST"])
@@ -307,25 +350,28 @@ def verify_email_page():
     if token != session.get("_csrf_token"):
         return render_template("verify_email.html", email=email, error="Invalid CSRF token"), 403
 
-    code = request.form.get("otp_code", "").strip()
+    code = re.sub(r"\D", "", request.form.get("otp_code", ""))
     if not code:
         # Check if individual digits were sent
         digits = [request.form.get(f"digit_{i}", "") for i in range(1, 7)]
-        code = "".join(digits).strip()
+        code = re.sub(r"\D", "", "".join(digits))
 
     success, msg = verify_otp(email, code, purpose="verification")
     if not success:
-        return render_template("verify_email.html", email=email, error=msg), 400
+        return render_template("verify_email.html", email=email, error="Wrong or expired code."), 400
 
     db = get_db()
-    db.execute("UPDATE users SET email_verified=true WHERE email=?", (email,))
-    row = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    db.execute("UPDATE users SET email_verified=true WHERE lower(trim(email))=?", (email.lower().strip(),))
+    row = db.execute("SELECT * FROM users WHERE lower(trim(email))=?", (email.lower().strip(),)).fetchone()
+    if row is None:
+        return render_template("verify_email.html", email=email, error="This account is no longer available."), 404
     write_audit_log(db, "email_verified", old_value="unverified", new_value="verified",
                     source="web", details=email, username=row["username"])
     db.commit()
 
     session.pop("pending_verification_email", None)
-    login_user(User(row))
+    if not start_user_session(row):
+        return render_template("verify_email.html", email=email, error="Unable to start your account session."), 403
     return redirect("/")
 
 
@@ -341,7 +387,7 @@ def resend_otp():
         return jsonify({"error": "Invalid CSRF token"}), 403
 
     db = get_db()
-    row = db.execute("SELECT id FROM users WHERE email=?", (email.lower().strip(),)).fetchone()
+    row = db.execute("SELECT id FROM users WHERE lower(trim(email))=?", (email.lower().strip(),)).fetchone()
     code = create_otp(email, purpose="verification", user_id=row["id"] if row else None)
     text_c, html_c = render_otp_email(code, purpose_label="email verification")
     send_email(email, "Your CampusPulse verification code", text_c, html_c)
@@ -366,7 +412,7 @@ def forgot_password():
 
     if email:
         db = get_db()
-        row = db.execute("SELECT * FROM users WHERE email=? AND active=true", (email,)).fetchone()
+        row = db.execute("SELECT * FROM users WHERE lower(trim(email))=? AND active=true", (email,)).fetchone()
         if row:
             reset_token = generate_password_reset_token(email, row["session_version"] or 1)
             reset_url = url_for("auth.reset_password_page", token=reset_token, _external=True)
@@ -405,7 +451,7 @@ def reset_password_page():
 
     email = token_data.get("email")
     db = get_db()
-    row = db.execute("SELECT * FROM users WHERE email=? AND active=true", (email,)).fetchone()
+    row = db.execute("SELECT * FROM users WHERE lower(trim(email))=? AND active=true", (email.strip().lower(),)).fetchone()
     if not row or (row["session_version"] or 1) != token_data.get("v"):
         return render_template("reset_password.html", error="This password reset link has already been used.", token=None), 400
 
@@ -436,7 +482,10 @@ def reset_password_page():
                     source="web", details=f"session_version={new_version}", username=row["username"])
     db.commit()
 
-    return render_template("login.html", message="Your password has been successfully reset. Please sign in.")
+    fresh_user = db.execute("SELECT * FROM users WHERE id=?", (row["id"],)).fetchone()
+    if not start_user_session(fresh_user):
+        return render_template("login.html", error="Password reset succeeded, but automatic sign-in failed. Please sign in."), 403
+    return redirect("/")
 
 
 @auth_bp.route("/profile", methods=["GET", "POST"])
@@ -489,7 +538,7 @@ def profile():
         if email_changed:
             if not re.match(r"[^@]+@[^@]+\.[^@]+", email):
                 return render_template("profile.html", user=current_user, error="Invalid email address."), 400
-            if db.execute("SELECT id FROM users WHERE email=? AND id!=?", (email, user_row["id"])).fetchone():
+            if db.execute("SELECT id FROM users WHERE lower(trim(email))=? AND id!=?", (email, user_row["id"])).fetchone():
                 return render_template("profile.html", user=current_user, error="Email already in use."), 409
 
         db.execute(
@@ -695,7 +744,7 @@ def email_code_request():
         return render_template("login.html", error="Please enter a valid email address.", active_tab="email_code"), 400
 
     db = get_db()
-    user_row = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    user_row = db.execute("SELECT * FROM users WHERE lower(trim(email))=?", (email,)).fetchone()
 
     # If user exists and is locked, check lockout
     now = datetime.now(timezone.utc)
@@ -766,10 +815,10 @@ def email_code_verify_page():
     if not expected_csrf or token != expected_csrf:
         return render_template("verify_email_code.html", email=email, error="Invalid CSRF token"), 403
 
-    code = request.form.get("otp_code", "").strip()
+    code = re.sub(r"\D", "", request.form.get("otp_code", ""))
     if not code:
         digits = [request.form.get(f"digit_{i}", "") for i in range(1, 7)]
-        code = "".join(digits).strip()
+        code = re.sub(r"\D", "", "".join(digits))
 
     db = get_db()
     user_row = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
@@ -836,7 +885,7 @@ def email_code_verify_page():
             )
             db.commit()
 
-        return render_template("verify_email_code.html", email=email, error=msg), 400
+        return render_template("verify_email_code.html", email=email, error="Wrong or expired code."), 400
 
     # Verification succeeded!
     session.pop("pending_email_code", None)
@@ -854,8 +903,8 @@ def email_code_verify_page():
         db.commit()
         # Refetch fresh user
         fresh_user = db.execute("SELECT * FROM users WHERE id=?", (user_row["id"],)).fetchone()
-        login_user(User(fresh_user))
-        session["session_version"] = fresh_user["session_version"]
+        if not start_user_session(fresh_user):
+            return render_template("login.html", error="Unable to start your account session."), 403
         return redirect("/")
     else:
         # New user: create viewer account with email verified
@@ -883,8 +932,8 @@ def email_code_verify_page():
         db.commit()
 
         fresh_user = db.execute("SELECT * FROM users WHERE id=?", (new_id,)).fetchone()
-        login_user(User(fresh_user))
-        session["session_version"] = fresh_user["session_version"]
+        if not start_user_session(fresh_user):
+            return render_template("login.html", error="Unable to start your account session."), 403
         # Store onboarding flag in session to ask for their name once
         session["needs_name_onboarding"] = True
         return redirect(url_for("auth.onboarding_name_page"))
@@ -932,7 +981,7 @@ def email_code_resend():
         return jsonify({"error": "Invalid CSRF token"}), 403
 
     db = get_db()
-    user_row = db.execute("SELECT id, username FROM users WHERE email=?", (email,)).fetchone()
+    user_row = db.execute("SELECT id, username FROM users WHERE lower(trim(email))=?", (email,)).fetchone()
     code = create_otp(email, purpose="email_login", user_id=user_row["id"] if user_row else None, expiry_minutes=10)
     text_c, html_c = render_otp_email(code, purpose_label="sign-in")
     success, send_err = send_email(email, "Your CampusPulse Sign-In Code", text_c, html_c)

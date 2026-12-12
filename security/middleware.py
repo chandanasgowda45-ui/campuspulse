@@ -32,6 +32,8 @@ def register_security_middleware(app: Flask) -> None:
 
     @app.after_request
     def add_security_headers(response):
+        if os.getenv("APP_ENV", "").lower() != "production":
+            app.config["SESSION_COOKIE_DOMAIN"] = None
         nonce = getattr(g, "csp_nonce", "")
         script_sources = "'self' 'nonce-" + nonce + "' https://cdn.jsdelivr.net"
         if request.path == "/camera-browser" and os.getenv("APP_ENV", "").lower() != "production":

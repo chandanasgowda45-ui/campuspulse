@@ -100,7 +100,7 @@ def test_registration_and_viewer_default_role():
         "confirm_password": "Password123!",
     }, follow_redirects=False)
     assert resp.status_code == 302
-    assert resp.headers["Location"].endswith("/verify-email")
+    assert resp.headers["Location"] == "/"
 
     with app.app_context():
         db = get_db()
@@ -329,7 +329,7 @@ def test_email_code_wrong_code_and_attempt_limit(monkeypatch):
     # 1. Wrong code
     res = client.post("/auth/email-code/verify", data={"otp_code": "000000", "csrf_token": csrf})
     assert res.status_code == 400
-    assert b"Incorrect" in res.data
+    assert b"Wrong or expired" in res.data
 
     # Exhaust remaining attempts (4 more)
     for _ in range(4):
