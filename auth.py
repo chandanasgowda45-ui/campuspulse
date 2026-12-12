@@ -855,6 +855,7 @@ def email_code_verify_page():
         # Refetch fresh user
         fresh_user = db.execute("SELECT * FROM users WHERE id=?", (user_row["id"],)).fetchone()
         login_user(User(fresh_user))
+        session["session_version"] = fresh_user["session_version"]
         return redirect("/")
     else:
         # New user: create viewer account with email verified
@@ -883,6 +884,7 @@ def email_code_verify_page():
 
         fresh_user = db.execute("SELECT * FROM users WHERE id=?", (new_id,)).fetchone()
         login_user(User(fresh_user))
+        session["session_version"] = fresh_user["session_version"]
         # Store onboarding flag in session to ask for their name once
         session["needs_name_onboarding"] = True
         return redirect(url_for("auth.onboarding_name_page"))
