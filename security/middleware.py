@@ -17,8 +17,9 @@ GUEST_ALLOWED_APIS = frozenset({
     "/api/health", "/api/rooms", "/api/state", "/api/summary",
     "/api/control/rooms", "/api/camera/status", "/api/camera/snapshot.jpg",
     "/api/alerts", "/api/insights/forecast", "/api/whatif",
-    "/api/timetable/entries", "/api/pilot/summary",
-    "/api/relay-gateway/status", "/api/privacy/status", "/api/settings", "/api/audit/public",
+    "/api/timetable/entries", "/api/timetable/comparison", "/api/pilot/summary",
+    "/api/relay-gateway/status", "/api/privacy/status", "/api/settings",
+    "/api/audit/public", "/api/ai", "/api/assistant/insights", "/api/history",
 })
 
 

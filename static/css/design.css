@@ -245,3 +245,16 @@ body, .app-main, .dashboard-container {
 .skip-link:focus { position:fixed; left:12px; top:12px; width:auto; height:auto; padding:8px 14px; background:var(--primary); color:var(--on-primary); border-radius:8px; z-index:9999; font-weight:700; }
 :focus-visible { outline:2px solid var(--focus, #0284c7); outline-offset:2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; } }
+
+.sidebar-backdrop { position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:8999; }
+@media (max-width: 900px) {
+  .app-sidebar { position:fixed; top:0; left:0; bottom:0; z-index:9000; transform:translateX(-100%); transition:transform .2s ease; }
+  .app-sidebar.open { transform:translateX(0); }
+  .app-main { margin-left:0 !important; }
+  .kpi-grid { grid-template-columns:repeat(2, 1fr) !important; }
+  .ctrl-grid { grid-template-columns:1fr !important; }
+  .twin-wall { grid-template-columns:repeat(2, 1fr) !important; }
+  input, select, textarea { font-size:16px !important; }
+  button, .btn-sm { min-height:44px; }
+  img, canvas, svg { max-width:100%; height:auto; }
+}

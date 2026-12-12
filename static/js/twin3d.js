@@ -4,7 +4,7 @@
   const detailEl = document.getElementById('twinDetail');
   const wrapEl = document.getElementById('twinCanvasWrap');
   const lowToggle = document.getElementById('lowEffectsToggle');
-  if (window.innerWidth < 768) lowToggle.checked = true;
+  if (window.innerWidth < 900 || (window.devicePixelRatio || 1) > 1.5) lowToggle.checked = true;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -100,7 +100,7 @@
     if (!renderer) {
       try {
         renderer = new THREE.WebGLRenderer({ antialias: !lowToggle.checked });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 900 ? 1.25 : 1.5));
         renderer.outputEncoding = THREE.sRGBEncoding;
         wrapEl.innerHTML = '';
         wrapEl.appendChild(renderer.domElement);

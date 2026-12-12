@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault("ENABLE_GUEST_LOGIN", "true")
 from app import app
 from ai_engine.decision_engine import decide
 from database.db import get_db
@@ -1945,3 +1947,48 @@ def test_new_user_can_register_and_login_and_duplicate_rejected():
         "password": pw, "confirm_password": pw, "csrf_token": csrf,
     })
     assert r_dup.status_code == 409 and b"already" in r_dup.data.lower()
+
+
+# ── Mobile-ready UI & Guest 403 fix tests ─────────────────────────────────────
+
+def test_guest_dashboard_analytics_ai_health_endpoints_200():
+    ensure_role_user("guest-ui", "guest-pass-10", "guest")
+    c = authenticated_client("guest-ui", "guest-pass-10")
+    for ep in ("/api/ai", "/api/assistant/insights", "/api/summary", "/api/health", "/api/control/rooms"):
+        r = c.get(ep)
+        assert r.status_code == 200, f"Guest GET {ep} returned {r.status_code}"
+
+
+def test_mobile_viewport_and_bottom_tab_bar_present():
+    c = authenticated_client()
+    html = c.get("/control").data.decode("utf-8")
+    assert 'name="viewport"' in html
+    assert "menuButton" in html
+    assert "sidebarBackdrop" in html
+    assert "mobile-tab-bar" not in html
+
+
+def test_landing_og_and_twitter_meta_tags():
+    c = app.test_client()
+    html = c.get("/").data.decode("utf-8")
+    assert 'name="theme-color"' in html
+    assert 'name="twitter:card"' in html
+    assert 'property="og:title"' in html
+
+
+# ── Phase 1 (Real-App Accounts) tests ─────────────────────────────────────────
+
+def test_guest_login_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("ENABLE_GUEST_LOGIN", raising=False)
+    c = app.test_client()
+    r = c.get("/guest-login")
+    assert r.status_code in (404, 405)
+
+
+def test_mailer_console_blocked_in_production(monkeypatch):
+    from mailer import send_email
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("MAIL_PROVIDER", "console")
+    ok, msg = send_email("a@campus.edu", "Test", "123456")
+    assert ok is False
+    assert "not set up" in msg

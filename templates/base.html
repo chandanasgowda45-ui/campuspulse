@@ -94,7 +94,7 @@
     {% endif %}
     <div id="coldStartBanner" class="connection-banner" role="status" aria-live="polite" hidden>
       <span class="status-dot warning"></span>
-      Waking the server, please wait&hellip;
+      Waking up the server (free hosting), this can take up to a minute&hellip;
     </div>
     <div id="connectionBanner" class="connection-banner" role="status" aria-live="polite" hidden>
       <span class="status-dot warning"></span>
@@ -113,6 +113,7 @@
     </div>
   </div>
   <script src="{{ url_for('static', filename='js/csp_bindings.js') }}"></script>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" hidden onclick="document.getElementById('appSidebar').classList.remove('open');this.hidden=true;"></div>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
