@@ -1627,7 +1627,8 @@ def test_phase3_landing_for_anonymous_and_accessibility_landmarks():
     r = c.get("/")
     assert r.status_code == 200
     html = r.data.decode("utf-8")
-    assert "Try the live demo" in html
+    assert "Try the live demo" not in html
+    assert '<a href="/login"' in html
     assert "Skip to content" in html
     c = guest_login_client()
     r_dash = c.get("/")
