@@ -1,11 +1,59 @@
+import os
 import smtplib
 import ssl
+from email.utils import parseaddr
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from flask import current_app
 
 
+def _api_provider():
+    provider = (os.getenv("MAIL_PROVIDER") or "").strip().lower()
+    if provider == "resend" and os.getenv("RESEND_API_KEY"):
+        return "resend"
+    if provider == "brevo" and os.getenv("BREVO_API_KEY"):
+        return "brevo"
+    return ""
+
+
+def _send_via_api(provider, to_email, subject, text_content, html_content=None):
+    import requests
+    mail_from = os.getenv("MAIL_FROM") or current_app.config.get("SMTP_FROM") or ""
+    if not mail_from:
+        return False, "MAIL_FROM is not set."
+    try:
+        if provider == "resend":
+            payload = {"from": mail_from, "to": [to_email], "subject": subject, "text": text_content}
+            if html_content:
+                payload["html"] = html_content
+            resp = requests.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": "Bearer " + os.getenv("RESEND_API_KEY", ""), "Content-Type": "application/json"},
+                json=payload, timeout=15)
+        else:
+            name, addr = parseaddr(mail_from)
+            sender = {"email": addr or mail_from}
+            if name:
+                sender["name"] = name
+            payload = {"sender": sender, "to": [{"email": to_email}], "subject": subject, "textContent": text_content}
+            if html_content:
+                payload["htmlContent"] = html_content
+            resp = requests.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={"api-key": os.getenv("BREVO_API_KEY", ""), "Content-Type": "application/json"},
+                json=payload, timeout=15)
+        if resp.status_code >= 400:
+            current_app.logger.error("Email API (%s) returned HTTP %s", provider, resp.status_code)
+            return False, "Email service (%s) rejected the request (HTTP %s). Check that MAIL_FROM is a verified sender." % (provider, resp.status_code)
+        return True, "Email sent successfully."
+    except Exception as exc:
+        current_app.logger.error("Email API (%s) failed: %s", provider, type(exc).__name__)
+        return False, "%s while contacting the email service." % type(exc).__name__
+
+
 def is_smtp_configured():
+    if _api_provider():
+        return True
     host = current_app.config.get("SMTP_HOST", "")
     port = current_app.config.get("SMTP_PORT", 587)
     user = current_app.config.get("SMTP_USER", "")
@@ -14,6 +62,9 @@ def is_smtp_configured():
 
 
 def get_email_status():
+    provider = _api_provider()
+    if provider:
+        return {"status": "ok", "message": "Email configured via %s (HTTPS API)" % provider.capitalize(), "configured": True}
     configured = is_smtp_configured()
     if not configured:
         return {
@@ -31,6 +82,9 @@ def get_email_status():
 
 
 def send_email(to_email, subject, text_content, html_content=None):
+    provider = _api_provider()
+    if provider:
+        return _send_via_api(provider, to_email, subject, text_content, html_content)
     if not is_smtp_configured():
         current_app.logger.warning("Email not sent: SMTP is not configured in .env.")
         return False, "SMTP is not configured in .env."
