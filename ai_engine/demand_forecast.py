@@ -30,7 +30,7 @@ def _frame(db):
     if not rows:
         return pd.DataFrame()
     frame = pd.DataFrame([dict(row) for row in rows])
-    times = pd.to_datetime(frame["timestamp"])
+    times = pd.to_datetime(frame["timestamp"], format="mixed")
     frame["hour"] = times.dt.hour
     frame["weekday"] = times.dt.dayofweek
     frame["day_of_week"] = frame["weekday"]
