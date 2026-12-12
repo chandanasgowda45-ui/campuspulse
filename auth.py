@@ -930,7 +930,7 @@ def email_code_resend():
         return jsonify({"error": "Invalid CSRF token"}), 403
 
     db = get_db()
-    user_row = db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+    user_row = db.execute("SELECT id, username FROM users WHERE email=?", (email,)).fetchone()
     code = create_otp(email, purpose="email_login", user_id=user_row["id"] if user_row else None, expiry_minutes=10)
     text_c, html_c = render_otp_email(code, purpose_label="sign-in")
     success, send_err = send_email(email, "Your CampusPulse Sign-In Code", text_c, html_c)
